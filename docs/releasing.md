@@ -3,18 +3,21 @@
 The project follows [Semantic Versioning](https://semver.org/). Before 1.0, a minor version may change anything. A release is:
 
 - a git tag `vX.Y.Z` and a GitHub release, whose notes come from the [changelog](../CHANGELOG.md);
-- an `agent-cli` binary for arm64 macOS (`aarch64-apple-darwin`) attached to the release, with its SHA-256;
-- the images and Flux artifacts of that commit, tagged `vX.Y.Z` in the local registry by `task release:artifacts VERSION=vX.Y.Z`.
+- `agent-cli` binaries attached to the release, each with its SHA-256: arm64 macOS (`aarch64-apple-darwin`), built on the host, and Linux x86_64 and aarch64 (`*-unknown-linux-musl`, static), copied out of the published `agent-cli` image;
+- the five images on ghcr.io for amd64 and arm64, pinned by digest and tagged `vX.Y.Z` (since v0.9.0, [ADR-0038](decisions/0038-linux-and-published-images.md));
+- the Flux artifacts of that commit, tagged `vX.Y.Z` in the local registry by `task release:artifacts VERSION=vX.Y.Z`.
 
-Images are not published to a public registry ($0, local only). `task up` rebuilds any image whose pinned digest is missing.
+The workflows are run by hand; nothing runs on a push. `task up` pulls the pinned published images and builds nothing; an image pinned to the local registry (during development) is rebuilt if its digest is missing.
 
 Release steps:
+0. Publish the images: commit and push the code, then `gh workflow run publish-images.yml -f ref=$(git rev-parse HEAD)`; when it is done, `task images:pin-published SHA=$(git rev-parse --short HEAD)` (the short commit it ran on), commit and push. Prove Linux: `gh workflow run linux-proof.yml -f ref=$(git rev-parse HEAD)`.
 1. `task down && task up`: a clean build and every check, from the repository alone.
 2. Move the changelog's `[Unreleased]` entries under the new version.
 3. Commit and push, then `task push:platform push:apps`.
 4. `task release:artifacts VERSION=vX.Y.Z`. It ends with `task release:binary`, which packages `agent-cli` and refuses a binary that contains the builder's home folder (`task agent:cli` builds with `--remap-path-prefix`; [ADR-0037](decisions/0037-public-repository-fresh-history.md)).
 5. `git tag -a vX.Y.Z` and push the tag.
 6. `gh release create`, attaching `dist/agent-cli-*`.
+7. `gh workflow run publish-images.yml -f ref=vX.Y.Z -f version=vX.Y.Z`: tags the pinned images `vX.Y.Z` on ghcr.io.
 
 The history was replaced by a single commit on 2026-12-14, in a new public repository ([ADR-0037](decisions/0037-public-repository-fresh-history.md)). Only `v0.8.0` has a tag and a GitHub release there; the versions before it are listed for the record, with their changelog entries and release notes.
 

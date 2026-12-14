@@ -45,6 +45,7 @@ A change is ready when `task rust:check` passes and `task down && task up` ends 
 ├── NOTICE.md                  # copyright notice
 ├── CLAUDE.md                # standing rules for AI assistants (handover at 60% context, docs, privacy)
 ├── Taskfile.yml               # every command: bootstrap, push, verify, teardown
+├── .github/workflows/         # run by hand only: publish-images.yml (ghcr.io, amd64 + arm64), linux-proof.yml
 ├── kubernetes/
 │   ├── cluster/               # bootstrap only: kind-config.yaml, cilium-values.yaml
 │   ├── flux/                  # bootstrap only: OCIRepository + Kustomization Flux starts from
@@ -82,6 +83,9 @@ A change is ready when `task rust:check` passes and `task down && task up` ends 
 │   ├── egress-control.sh      # `task egress:control`
 │   ├── ops-verify.sh          # `task ops:verify`
 │   ├── run-check.sh, check-summary.sh  # `task up`: each group's output into .checks.log, then the summary
+│   ├── host-address.sh        # how pods reach the host (Ollama): Colima's gateway or the kind network's
+│   ├── pinned-image.sh        # the image pinned for a name (local registry or ghcr.io)
+│   ├── linux-tools.sh         # the pinned tools for a Linux host, checked by SHA-256
 │   └── hubble.sh              # hubble CLI through a port-forward to the relay
 └── docs/
     ├── README.md              # documentation map

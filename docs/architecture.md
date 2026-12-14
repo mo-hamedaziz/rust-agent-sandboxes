@@ -23,7 +23,7 @@ It is a proof of concept for learning and demonstration, not a production platfo
 
 | Zone | Runs | May reach | Reachable from |
 |---|---|---|---|
-| **Host** | Ollama (`127.0.0.1` only), `agent-cli`, its UI proxy (`agent-cli ui`, 127.0.0.1) and its stdio MCP server for MCP clients (`agent-cli mcp`) | The Gateway on `127.0.0.1:8443` | Ollama: only pods in `agent-control`, through the Colima gateway ([ADR-0011](decisions/0011-ollama-through-colima-gateway.md)) |
+| **Host** | Ollama (one address only: `127.0.0.1` on Colima, the `kind` network's gateway on Linux), `agent-cli`, its UI proxy (`agent-cli ui`, 127.0.0.1) and its stdio MCP server for MCP clients (`agent-cli mcp`) | The Gateway on `127.0.0.1:8443` | Ollama: only pods in `agent-control`, through the Colima gateway ([ADR-0011](decisions/0011-ollama-through-colima-gateway.md)) |
 | **`agent-control`** | `agent-loop` (runc, `scratch` image); scheduled runs (`agent-cli` CronJob) | Agent loop: Ollama, the dispatcher's control API (TLS), DNS. Scheduled runs: the agent loop only | Agent loop: scheduled-run pods and the Gateway (TLS passed through), each caller with a token ([ADR-0024](decisions/0024-agent-loop-authentication-and-delegation.md)) |
 | **`agent-sandboxes`: dispatcher** | `dispatcher` (runc, `scratch` image), https only | The Kubernetes API server only | Sandbox pods on 8080, `agent-control` and the egress proxy on 8081 (the egress proxy for the pod lookup only) |
 | **`agent-sandboxes`: sandboxes** | `relay` (tokens, CA bundle, the egress forwarder on `127.0.0.1:3128`) and `executor` (model-written commands, no token) under gVisor | The dispatcher and the egress proxy only, over TLS (DNS: their names only) | Nothing |
@@ -62,15 +62,15 @@ It is a proof of concept for learning and demonstration, not a production platfo
 | Local OCI registry | `registry:3` container on the `kind` Docker network | n/a | Stores the Flux manifest artifacts and the project's container images | Built (step 1) |
 | Flux | [fluxcd/flux2](https://github.com/fluxcd/flux2) | `flux-system` | Reconciles the cluster from OCI artifacts in the local registry | Built (step 1) |
 | agent-sandbox controller + extensions | [kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) | `agent-sandbox-system` | `Sandbox`, `SandboxTemplate`, `SandboxClaim`, `SandboxWarmPool` CRDs and controllers | Built (step 1) |
-| Ollama + `qwen3.5:9b` | [ollama/ollama](https://github.com/ollama/ollama) | n/a (macOS host, `127.0.0.1:11434`) | Serves the model on the host GPU; reached from `agent-control` as `ollama.agent-control.svc.cluster.local` | Built (step 2) |
-| `sandbox-worker` | This repository (Rust), image `localhost:5001/rust-agent-sandboxes/sandbox-worker` | `agent-sandboxes` | One binary, two containers per gVisor sandbox pod: `relay` (token, talks to the dispatcher) and `executor` (runs the tools) | Built (step 3) |
+| Ollama + `qwen3.5:9b` | [ollama/ollama](https://github.com/ollama/ollama) | n/a (host: `127.0.0.1:11434` on macOS, the host address on Linux) | Serves the model on the host; reached from `agent-control` as `ollama.agent-control.svc.cluster.local` | Built (step 2) |
+| `sandbox-worker` | This repository (Rust), image `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/sandbox-worker` (released) or `localhost:5001/…` (built here) | `agent-sandboxes` | One binary, two containers per gVisor sandbox pod: `relay` (token, talks to the dispatcher) and `executor` (runs the tools) | Built (step 3) |
 | Sandbox template and warm pool | agent-sandbox CRDs | `agent-sandboxes` | `SandboxTemplate sandbox`, `SandboxWarmPool sandbox` (2 ready pods) | Built (step 3) |
-| `dispatcher` | This repository (Rust), image `localhost:5001/rust-agent-sandboxes/dispatcher` | `agent-sandboxes` | `SandboxClaim` per session, TokenReview on every request, per-session tool queue, MCP endpoint per session ([ADR-0015](decisions/0015-dispatcher-apis-and-identity.md)) | Built (step 4) |
-| `egress-proxy` | This repository (Rust), image `localhost:5001/rust-agent-sandboxes/egress-proxy` | `agent-egress` | The sandboxes' only way out: per-session check at the dispatcher, the session's egress profile (hosts, byte cap), TLS server name, public addresses only, audit line ([ADR-0034](decisions/0034-egress-proxy.md), [ADR-0035](decisions/0035-egress-profiles.md)) | Built (steps 11, 12) |
+| `dispatcher` | This repository (Rust), image `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/dispatcher` (released) or `localhost:5001/…` (built here) | `agent-sandboxes` | `SandboxClaim` per session, TokenReview on every request, per-session tool queue, MCP endpoint per session ([ADR-0015](decisions/0015-dispatcher-apis-and-identity.md)) | Built (step 4) |
+| `egress-proxy` | This repository (Rust), image `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/egress-proxy` (released) or `localhost:5001/…` (built here) | `agent-egress` | The sandboxes' only way out: per-session check at the dispatcher, the session's egress profile (hosts, byte cap), TLS server name, public addresses only, audit line ([ADR-0034](decisions/0034-egress-proxy.md), [ADR-0035](decisions/0035-egress-profiles.md)) | Built (steps 11, 12) |
 | Egress profiles | ConfigMap `egress-profiles` (JSON), mounted in the dispatcher | `agent-sandboxes` | `none`, `packages`, `git`: hosts and byte cap per profile, chosen when a session is created ([ADR-0035](decisions/0035-egress-profiles.md)) | Built (step 12) |
 | cert-manager, trust-manager | jetstack Helm charts v1.21.3, v0.26.0 (Flux HelmReleases) | `cert-manager` | In-cluster CA, the dispatcher's certificate, the CA bundle in `agent-control` and `agent-sandboxes` ([ADR-0023](decisions/0023-tls-to-the-dispatcher.md)) | Built (step 7c) |
-| `agent-loop` | This repository (Rust), image `localhost:5001/rust-agent-sandboxes/agent-loop` | `agent-control` | Sessions API with SSE events, transcript, model calls with the MCP tools, turn limit ([ADR-0017](decisions/0017-agent-loop-design.md)) | Built (step 5) |
-| Scheduled runs | This repository: `agent-cli` image `localhost:5001/rust-agent-sandboxes/agent-cli` in a CronJob | `agent-control` | Send a prompt to the agent loop on a schedule, on a named workspace ([ADR-0022](decisions/0022-scheduled-runs.md)) | Built (step 7b) |
+| `agent-loop` | This repository (Rust), image `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-loop` (released) or `localhost:5001/…` (built here) | `agent-control` | Sessions API with SSE events, transcript, model calls with the MCP tools, turn limit ([ADR-0017](decisions/0017-agent-loop-design.md)) | Built (step 5) |
+| Scheduled runs | This repository: `agent-cli` image `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-cli` (released) or `localhost:5001/…` (built here) in a CronJob | `agent-control` | Send a prompt to the agent loop on a schedule, on a named workspace ([ADR-0022](decisions/0022-scheduled-runs.md)) | Built (step 7b) |
 | `agent-cli` | This repository (Rust) | Host | Client for the sessions API through the Gateway (`https://agents.localhost:8443`); `agent-cli ui` is the browser's local proxy | Built (step 5, 8) |
 | Gateway | Cilium Gateway API (v1.6.3 CRDs), Envoy in host-network mode | Worker node, `127.0.0.1:8443` on the host | TLS passthrough to the agent loop by name ([ADR-0026](decisions/0026-gateway-on-loopback.md)) | Built (step 8f) |
 | Session store | SQLite (rusqlite, bundled) on PVC `agent-loop-sessions` | `agent-control` | Durable sessions ([ADR-0027](decisions/0027-durable-sessions.md)) | Built (step 8c) |
@@ -312,16 +312,18 @@ Since step 8b the agent loop is https only too (`agent-loop-tls`, also for `agen
 
 With kube-proxy replacement, Cilium rewrites ClusterIP connections in the host kernel's `connect()` hook. gVisor has its own user-space network stack and never calls that hook, so pods under gVisor cannot reach ClusterIP services (DNS at `10.96.0.10` times out). Setting `socketLB.hostNamespaceOnly=true` limits socket-LB to the host namespace and lets pod traffic go through the regular datapath. Cilium's DNS proxy redirect does not depend on that hook, so L7 DNS and FQDN policies still work under gVisor. Verified in step 1: the probe's DNS lookup succeeds under gVisor.
 
-### Reaching Ollama on the host ([ADR-0011](decisions/0011-ollama-through-colima-gateway.md))
+### Reaching Ollama on the host ([ADR-0011](decisions/0011-ollama-through-colima-gateway.md), [ADR-0038](decisions/0038-linux-and-published-images.md))
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/svg/ollama-path-dark.svg">
   <img alt="Path to Ollama: agent-loop to Service ollama to the Colima gateway 192.168.5.2 to Ollama on the host's 127.0.0.1:11434; other pods blocked at the cluster boundary." src="diagrams/svg/ollama-path.svg" width="960">
 </picture>
 
-- Colima's user-mode gateway forwards to the host's loopback, so Ollama never listens on a network interface. Without the guard, every pod could reach every loopback service on the host.
-- Cilium translates the Service to `192.168.5.2` before evaluating policy, so the policies name that IP.
-- `192.168.5.2:53` is not the host. kind sets it as every node's resolver, and node iptables redirect it to Docker's embedded DNS (`127.0.0.11`), which resolves container names like `kind-registry`. CoreDNS forwards there, so the guard leaves port 53 open.
+- **The host address is a setting,** `HOST_ADDRESS` in `cluster-settings`, worked out by `scripts/host-address.sh` and substituted into the Ollama EndpointSlice, `agent-control-egress` and `deny-host-loopback`. The diagram shows Colima's value.
+- **On Colima** it is the user-mode gateway `192.168.5.2`, which forwards to the host's loopback, so Ollama never listens on a network interface. Without the guard, every pod could reach every loopback service on the host.
+- **On Linux** it is the `kind` network's gateway, the host's own address on that bridge; Ollama listens there (`OLLAMA_HOST`) and nowhere else.
+- Cilium translates the Service to the host address before evaluating policy, so the policies name that IP.
+- Port 53 on the host address is not the host, on either kind of host. kind sets it as every node's resolver, and node iptables redirect it to Docker's embedded DNS (`127.0.0.11`), which resolves container names like `kind-registry`. CoreDNS forwards there, so the guard leaves port 53 open.
 - Ollama's DNS-rebinding protection returns 403 for `Host` headers ending in `.svc`. Clients use the full `.svc.cluster.local` name, which Ollama accepts.
 
 ### Why an L7 DNS rule is needed for FQDN policies
@@ -334,7 +336,7 @@ Flux reconciles every manifest in this repository except the bootstrap layer tha
 
 | Layer | Managed by | Contents |
 |---|---|---|
-| Bootstrap | `task` (imperative, once) | Colima, Kind cluster, Cilium, gVisor binaries on the nodes, local registry, Flux controllers |
+| Bootstrap | `task` (imperative, once) | Colima (macOS) or the host's Docker (Linux), Kind cluster, Cilium, gVisor binaries on the nodes, local registry and pull-through caches (quay.io, ghcr.io), Flux controllers |
 | Platform | Flux | `RuntimeClass gvisor`, agent-sandbox controller, verify namespace and policy |
 | Apps | Flux (from step 2) | `agent-control`: namespace, `default-deny` and `agent-control-egress` policies, Ollama Service + EndpointSlice, `agent-loop` ServiceAccount, Deployment and Service. `agent-sandboxes`: namespace, `default-deny`, `sandbox-egress` and `dispatcher` policies, sandbox ServiceAccount, `SandboxTemplate`, `SandboxWarmPool`, dispatcher ServiceAccount, RBAC, Deployment and Service, `ResourceQuota` and `LimitRange`. Cluster-wide: `deny-host-loopback`. Image digests pinned in `kustomization.yaml` |
 
@@ -345,12 +347,12 @@ Flux reconciles every manifest in this repository except the bootstrap layer tha
   <img alt="Artifact flow: kubernetes/ pushed as OCI artifacts and rust/ built into images in the local registry; Flux pulls artifacts and applies the platform layer, then the apps layer." src="diagrams/svg/artifact-flow.svg" width="960">
 </picture>
 
-- Images are pinned by digest in `kubernetes/apps/kustomization.yaml`, written by `task image:sandbox-worker` and committed with the code ([ADR-0013](decisions/0013-images-built-in-colima-pinned-by-digest.md)). A kustomize `configurations` entry makes the image transformer rewrite `SandboxTemplate` containers.
+- Images are pinned by digest in `kubernetes/apps/kustomization.yaml` and committed with the code ([ADR-0013](decisions/0013-images-built-in-colima-pinned-by-digest.md)). A release pins the images `publish-images.yml` published to `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/<name>` for amd64 and arm64 (`task images:pin-published`); nodes pull them through the `kind-ghcr-cache` pull-through cache, and `task up` builds nothing. During development `task image:NAME` builds one here and pins it in the local registry ([ADR-0038](decisions/0038-linux-and-published-images.md)). The diagram shows the local path. A kustomize `configurations` entry makes the image transformer rewrite `SandboxTemplate` containers.
 
 - Artifacts are tagged with the short commit SHA (`-dirty` when the folder has uncommitted changes) and re-tagged `latest`; the source URL and revision are stored in the artifact metadata.
 - Pods resolve `kind-registry` through CoreDNS, which forwards to Docker's embedded DNS on the `kind` network.
 - Each node's containerd maps `localhost:5001/...` image references to `http://kind-registry:5000` through `/etc/containerd/certs.d/localhost:5001/hosts.toml`, so images pushed from the host can be used by pods unchanged.
-- **Cluster settings:** `task flux:bootstrap` writes ConfigMap `flux-system/cluster-settings` (today one key, `MODEL`) before applying the Flux objects. The `apps` Kustomization substitutes it into the manifests (`postBuild.substituteFrom`, `${MODEL:=qwen3.5:9b}` in the agent loop's Deployment). The ConfigMap is required: without it the reconcile stops with an error rather than deploy the unsubstituted text. Changing it is `task flux:bootstrap MODEL=…`. A literal `${…}` in an app manifest must be written `$${…}` ([ADR-0033](decisions/0033-model-optional.md)).
+- **Cluster settings:** `task flux:bootstrap` writes ConfigMap `flux-system/cluster-settings` (`MODEL`, and `HOST_ADDRESS` from `scripts/host-address.sh`) before applying the Flux objects. The `apps` Kustomization substitutes it into the manifests (`postBuild.substituteFrom`, `${MODEL:=qwen3.5:9b}` in the agent loop's Deployment). The ConfigMap is required: without it the reconcile stops with an error rather than deploy the unsubstituted text. Changing it is `task flux:bootstrap MODEL=…`. A literal `${…}` in an app manifest must be written `$${…}` ([ADR-0033](decisions/0033-model-optional.md)).
 - Drift is corrected on the next reconcile (every 10 minutes, or immediately with `flux reconcile kustomization platform`). Verified in step 1 by deleting the `gvisor` RuntimeClass.
 
 ## Reference: the `cma-sandboxes` chart

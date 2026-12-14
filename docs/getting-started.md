@@ -6,10 +6,13 @@ The short version is in the [README](../README.md#quickstart). This page has the
 
 ### Hardware
 
-- An **arm64** (aarch64) machine with enough memory for the 12 GiB Colima VM plus about 8 GB for the model while it is loaded (not needed [without a model](#without-a-model)).
+- **macOS on arm64** (aarch64), with enough memory for the 12 GiB Colima VM plus about 8 GB for the model while it is loaded (not needed [without a model](#without-a-model)); or
+- **Linux on x86_64 or arm64** with Docker, and about 8 GiB free for the cluster (more for a model). Proven on an x86_64 runner without a model ([Linux hosts](#linux-hosts), [ADR-0038](decisions/0038-linux-and-published-images.md)).
 - No nested virtualization on the development machine, so microVM runtimes are out of scope; **gVisor is the only sandbox runtime** ([ADR-0005](decisions/0005-gvisor-only-sandbox-runtime.md)).
 
 ### Software
+
+On macOS:
 
 | Tool | Purpose | Install |
 |---|---|---|
@@ -25,7 +28,15 @@ The short version is in the [README](../README.md#quickstart). This page has the
 | Ollama | Local model server, bound to `127.0.0.1` | `brew install ollama && brew services start ollama`, then `ollama pull qwen3.5:9b`. Not needed with `MODEL=none` |
 | Rust toolchain (1.97.1, pinned in `rust/rust-toolchain.toml`) | Local checks (`task rust:check`); images build in Docker | `brew install rustup`; the pinned toolchain installs on first use (Homebrew's rustup is keg-only: `task rust:check` adds `/opt/homebrew/opt/rustup/bin` to `PATH`) |
 
-Exact pinned versions are recorded in [docs/versions.md](versions.md).
+On Linux, see [Linux hosts](#linux-hosts). Exact pinned versions are recorded in [docs/versions.md](versions.md).
+
+### Linux hosts
+
+- **Docker** runs natively (no Colima); `task check` checks that this user may use it.
+- **The other tools:** `scripts/linux-tools.sh ~/.local/bin` installs kind, kubectl, helm, the cilium and hubble CLIs, flux, task and yq at the pinned versions, each checked by SHA-256. From the distribution: `jq`, `zstd`, `openssl`, `nc`, `curl`, Python 3.10+, Node.js, and `rustup` for the pinned toolchain.
+- **Images:** `task up` pulls the released images from ghcr.io (amd64 or arm64, whichever the host is), through a local pull-through cache. It builds nothing.
+- **A model (optional):** Ollama must listen on the host address, the `kind` network's gateway, and nowhere else. After the cluster exists (`task up MODEL=none` creates it), start it with `OLLAMA_HOST=$(scripts/host-address.sh):11434 ollama serve`, pull the model, then run `task up` again with the model. `scripts/linux-tools.sh DIR ollama` installs the pinned Ollama. On this address Ollama is reachable from every container on the `kind` network but not from the LAN ([security](security.md)).
+- **Proof:** `gh workflow run linux-proof.yml -f ref=<full commit SHA>` runs `task up MODEL=none` on a free x86_64 runner, then `task model:probe` with a small model.
 
 ## Cost and resources
 
@@ -45,7 +56,8 @@ task model:eval       # tool-calling smoke test on the host (MODEL=… RUNS=… 
 task push:platform    # publish kubernetes/platform to the local registry; Flux applies it
 task push:apps        # same for kubernetes/apps
 task rust:check       # cargo fmt --check, clippy -D warnings, tests
-task image:sandbox-worker   # build the image in Colima, push it, pin its digest in kubernetes/apps
+task image:sandbox-worker   # build the image here (Colima or local Docker), push it to the local registry, pin it in kubernetes/apps
+task images:pin-published SHA=abc1234   # pin the images publish-images.yml published for a commit (ghcr.io, amd64 + arm64)
 task sandbox:verify   # check a warm sandbox: gVisor, token split, tools, dispatcher-only network, process limits (19)
 task image:dispatcher # build, push and pin the dispatcher image
 task dispatcher:verify   # sessions over MCP in gVisor, isolation, cleanup, TokenReview auth, network (28 checks)

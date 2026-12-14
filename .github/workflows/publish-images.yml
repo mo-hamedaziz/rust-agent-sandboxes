@@ -1,6 +1,6 @@
 # Publishes the project's five images to ghcr.io for arm64 and amd64 (ADR-0038). Run by hand only,
 # never on a push:
-#   gh workflow run publish-images.yml -f ref=<commit>            build, push, one image per arch,
+#   gh workflow run publish-images.yml -f ref=<full commit SHA>            build, push, one image per arch,
 #                                                                 joined into <name>:<short commit>
 #   gh workflow run publish-images.yml -f ref=vX.Y.Z -f version=vX.Y.Z
 #                                                                 add vX.Y.Z to the images pinned in
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit, branch or tag to publish
+        description: Full commit SHA, branch or tag to publish
         required: true
         default: main
       version:

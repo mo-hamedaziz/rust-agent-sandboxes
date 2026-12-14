@@ -154,6 +154,20 @@ The Ollama registry tag `qwen3.5:9b` can move. To check the local copy against t
 | `reqwest` feature `query` in `dispatcher` and `agent-protocol` | 0.13.5 | their `Cargo.toml` | `?exclude=` on a pull |
 | Workspace version (v0.8.0) | 0.8.0 | `rust/Cargo.toml` | All five images rebuilt |
 
+## Linux and published images (step 14)
+
+| Component | Version | Pinned in | Reason |
+|---|---|---|---|
+| Released images | `ghcr.io/mo-hamedaziz/rust-agent-sandboxes/<name>`, multi-arch index (`linux/amd64`, `linux/arm64`) by digest | `kubernetes/apps/kustomization.yaml`, written by `task images:pin-published` | Built by `publish-images.yml` on native runners ([ADR-0038](decisions/0038-linux-and-published-images.md)) |
+| ghcr.io pull-through cache | Same `registry:3` digest as the local registry | `Taskfile.yml` (`GHCR_CACHE_NAME`) | Like the quay.io cache ([ADR-0029](decisions/0029-quay-pull-through-cache.md)) |
+| Linux tools: kind, kubectl, helm, cilium CLI, hubble CLI, flux, task, yq | v0.33.0, v1.37.0, v4.1.4, v0.20.3, v1.20.4, v2.10.1, v3.54.0, v4.54.3; SHA-256 for amd64 and arm64 | `scripts/linux-tools.sh` | The versions used on the macOS host; kubectl matches the cluster's 1.37 |
+| Ollama on Linux | v0.40.18, `ollama-linux-{amd64,arm64}.tar.zst` by SHA-256 | `scripts/linux-tools.sh` (`ollama`) | Same release as the host |
+| Probe model on the Linux runner | `qwen3:0.6b` (workflow input `probe_model`) | `.github/workflows/linux-proof.yml` | About 0.5 GB, enough to answer `task model:probe` on a CPU |
+| Runners | `ubuntu-24.04` (x86_64), `ubuntu-24.04-arm` (arm64) | `.github/workflows/` | Free for public repositories |
+| `actions/checkout` | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` | `.github/workflows/` | Pinned by commit |
+| `actions/setup-node` | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`; Node.js 24 | `.github/workflows/linux-proof.yml` | The MCP Inspector runs through `npx` |
+| `actions/upload-artifact` | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `.github/workflows/linux-proof.yml` | Keeps the checks' log |
+
 ## Later steps
 
 | Component | Version | Pinned in | Reason |

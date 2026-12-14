@@ -1,5 +1,5 @@
 # Proves `task up` on x86_64 Linux (ADR-0038). Run by hand only, never on a push:
-#   gh workflow run linux-proof.yml -f ref=<commit>
+#   gh workflow run linux-proof.yml -f ref=<full commit SHA>
 # 1. `task up MODEL=none` from nothing on a free GitHub-hosted runner (Docker, no Colima): the
 #    cluster, gVisor, the images pinned in kubernetes/apps (pulled from ghcr.io), every check that
 #    needs no model, and the summary.
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit, branch or tag to prove
+        description: Full commit SHA, branch or tag to prove
         required: true
         default: main
       probe_model:

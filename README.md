@@ -25,7 +25,7 @@ Its sandbox trust model follows Claude Managed Agents' self-hosted sandboxes, wi
 - **Workspaces from a local folder**: `agent-cli workspaces push DIR NAME` copies a folder into a named workspace and `pull NAME DIR` copies it back, without links or paths outside the folder ([details](docs/getting-started.md#copy-files-in-and-out)).
 - **Identity from Kubernetes**: no API keys. Every caller proves who they are with a short-lived service-account token, sessions belong to the person who started them, and every hop that carries a token is TLS from an in-cluster CA.
 - **A web UI** and an API at `https://agents.localhost:8443`, through a Gateway bound to this machine only.
-- **Declarative**: Flux reconciles the cluster from a local OCI registry, and every version is pinned.
+- **Declarative**: Flux reconciles the cluster from a local OCI registry, and every version is pinned. The images are published on ghcr.io for amd64 and arm64, so `task up` pulls them instead of building.
 - **253 automated checks**, each shown able to fail; a model-free run lists what it skips.
 
 ## How it works
@@ -45,7 +45,7 @@ Two rules hold throughout: the component that talks to the model never runs mode
 
 ## Quickstart
 
-Requirements: an **arm64** (aarch64) host with room for a 12 GiB Colima VM plus about 8 GB for the model, and these tools: Colima, Docker CLI, kind, kubectl, helm, cilium, flux, task, jq, yq, zstd, openssl, hubble, Ollama and rustup. The [getting-started guide](docs/getting-started.md) has the install commands and every task.
+Requirements: **macOS on arm64** (aarch64) with room for a 12 GiB Colima VM plus about 8 GB for the model, or **Linux on x86_64 or arm64** with Docker; and these tools: Docker CLI (and Colima on macOS), kind, kubectl, helm, cilium, flux, task, jq, yq, zstd, openssl, hubble, Ollama and rustup. The [getting-started guide](docs/getting-started.md) has the install commands, the [Linux notes](docs/getting-started.md#linux-hosts) and every task.
 
 ```bash
 colima start                                            # 6 CPU / 12 GiB profile

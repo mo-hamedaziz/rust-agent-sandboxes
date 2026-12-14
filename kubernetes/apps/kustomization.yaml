@@ -28,17 +28,17 @@ configurations:
 # Image digests are written by `task image:sandbox-worker` (build, push, pin).
 images:
   - name: sandbox-worker
-    newName: localhost:5001/rust-agent-sandboxes/sandbox-worker
-    digest: sha256:12febe47624a55a689c10cb61812daf63e4605441a65b4f38e376cef3f38073c
+    newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/sandbox-worker
+    digest: sha256:1c64f99a095176323b839f9c46f0a13ca2a9d1c08b3f5f1931c79654230475ae
   - name: dispatcher
-    newName: localhost:5001/rust-agent-sandboxes/dispatcher
-    digest: sha256:6ed15fa788a8e1da5d6dcb53a5734fcfa3aaf3ea4be8acabdcd52b80ea83acbc
+    newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/dispatcher
+    digest: sha256:625e51cffa6491265848942f77519fc257f285159ee702189995227378ad7665
   - name: agent-loop
-    newName: localhost:5001/rust-agent-sandboxes/agent-loop
-    digest: sha256:b372d0d6b903b562a4bfd42293dbb31a6b5cec586f08c7d39ca4df7ea70ff1f6
+    newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-loop
+    digest: sha256:9dc52f4f3ee0b317aa8a823f91b1feb63884d5b44f30e1f681c3e43c5be51ba0
   - name: agent-cli
-    newName: localhost:5001/rust-agent-sandboxes/agent-cli
-    digest: sha256:1136e2ae0d767e0b5de436eecc5eafca11bddbb281ab3233710a5776eb8cddd7
+    newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-cli
+    digest: sha256:b5c5c9a141550c347fda3274317a52f97e1bffdc5b0aeb5f88d9d9bf9d462c17
   - name: egress-proxy
-    newName: localhost:5001/rust-agent-sandboxes/egress-proxy
-    digest: sha256:9f9d5f7467010e99a5cb9379d11ede162321879b292ba30d17aaee4594ec351f
+    newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/egress-proxy
+    digest: sha256:e9b290849c0385e37631794410e588dae13f35f903876ee903de5e57789ef821
