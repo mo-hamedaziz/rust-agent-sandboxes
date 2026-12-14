@@ -29,16 +29,16 @@ configurations:
 images:
   - name: sandbox-worker
     newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/sandbox-worker
-    digest: sha256:4644ed7a54b23385167dc63bfa70abf9d3dfc9c96824c50f2320813ae52966b7
+    digest: sha256:6536e760450453be49443125e87c9dcb9b0397ad4d1f54d80413b357ed15ab9b
   - name: dispatcher
     newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/dispatcher
-    digest: sha256:c49765dea69a16df125964020edc18df05569beb787e73c7008d67467cb2dc3f
+    digest: sha256:c5eeb57bf82ba72497e880c5cbe013e748b953363c3d50e66138b9ae6d2eda80
   - name: agent-loop
     newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-loop
-    digest: sha256:309aadd5a31ef9730699a74a8b885ace28cd46084aaab8cc13951d33c37e38ce
+    digest: sha256:f2048537a1389d8e2c711ac34197ef8520684527bffc91d02b80b65a7f4b5997
   - name: agent-cli
     newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/agent-cli
-    digest: sha256:2f06b358e4ad55e3258c8d0e7f67313950916f0a3c31be7990d3e420f8502ad9
+    digest: sha256:05cf3bb9502034b9503f1d23127bb6ed8a2e54fc3efc1d070d70ab2fa70fbd09
   - name: egress-proxy
     newName: ghcr.io/mo-hamedaziz/rust-agent-sandboxes/egress-proxy
-    digest: sha256:b8b55221cc66678895dd9c8110125b8bd66cfed18a5703b47f90102bdfb7abe1
+    digest: sha256:92155a2b2b2846428e7e85a6f3b036150fd81b7c3a2c3f5f6ee297672fd65311
