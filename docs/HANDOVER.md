@@ -1,8 +1,8 @@
 # Handover
 
 - **Date:** 2026-12-14
-- **Last commit:** see `git log -1`; it carries this handover (step 14, workspace version 0.9.0).
-- **Latest release:** `v0.8.0`. **`v0.9.0` (step 14) is in progress:** code, docs and checks are done; the release steps that remain are listed under Next steps.
+- **Last commit:** see `git log -1`; it carries this handover (step 14, v0.9.0).
+- **Latest release:** `v0.9.0` (step 14, Linux support and published images).
 - **Read this first, then [`CLAUDE.md`](../CLAUDE.md)** for the standing rules.
 
 ## Current state
@@ -13,10 +13,10 @@
   - images on ghcr.io for amd64 + arm64 from `publish-images.yml` (run by hand), pinned with `task images:pin-published SHA=<short>`; `kind-ghcr-cache` pull-through cache; `task up` builds nothing;
   - `linux-proof.yml` (run by hand): `task up MODEL=none` on x86_64 then `model:probe` with `qwen3:0.6b`;
   - Linux `agent-cli` (x86_64, aarch64, static) from the published image in `task release:binary`.
-- **Proven with the 0.8.0-version images** (commit `ac46528` built, pinned in the next commit): Linux x86_64 256 checks, 202 passed, 0 failed, 54 skipped, plus model:probe; macOS gate 253/253. The workspace version was then bumped to 0.9.0, so the images must be published, pinned and proven again before the release (Next steps).
+- **Proven for v0.9.0:** Linux x86_64 (`linux-proof.yml`) 256 checks, 202 passed, 0 failed, 54 skipped, plus `model:probe` with `qwen3:0.6b`; macOS gate 253/253, both with the 0.9.0 images from ghcr.io.
 - **The repository is public, with a fresh history** ([ADR-0037](decisions/0037-public-repository-fresh-history.md)); the old one is private as `rust-agent-sandboxes-archive`; a full git bundle is on the owner's machine outside the repository.
 - **Checks:** full mode **253** on macOS; Linux model-free **256** (202 passed, 54 skipped). Rust has **86 tests**.
-- **Runtime:** the cluster is up after the gate, and Ollama is running (`brew services`). Colima keeps running: the owner's other containers use it.
+- **Runtime:** the cluster is up after the gate, and Ollama is running (`brew services`); `task down` and `brew services stop ollama` to free the memory. Colima keeps running: the owner's other containers use it.
 - **Owner decisions still standing:**
   - no CI on push; the two workflows are run by hand only (ADR-0038, owner's choice 2026-12-14);
   - Linux with a model: the path is proven with a tiny model, the full agent checks with a model stay macOS-proven;
@@ -31,13 +31,7 @@
 
 ## Next steps
 
-- **Finish v0.9.0:**
-  1. `gh workflow run publish-images.yml -f ref=$(git rev-parse HEAD)` for the version-bump commit; then `task images:pin-published SHA=<short>`, commit, push;
-  2. `gh workflow run linux-proof.yml -f ref=<full SHA of the pin commit>`;
-  3. `task down && task up` (the gate);
-  4. move `[Unreleased]` to `[0.9.0]` in the changelog, update the step log's numbers, `docs/releases/v0.9.0.md`, the releasing table, README status; commit, push;
-  5. `task agent:cli --force`, `task release:binary VERSION=v0.9.0` (macOS + two Linux binaries), tag, `gh release create`, then `gh workflow run publish-images.yml -f ref=v0.9.0 -f version=v0.9.0`.
-- Then step 15: OpenAI-compatible model API (v0.10.0).
+- **Step 15, OpenAI-compatible model API (v0.10.0)** is next, when the owner says go. A release now also needs: images published and pinned (`publish-images.yml`, `task images:pin-published`), `linux-proof.yml`, and the tag workflow after the release ([releasing](releasing.md)).
 - Each step: its own ADR, step log, new checks shown able to fail (and SKIP lines for what needs a model), full `task down && task up` gate, release.
 - **Later improvements** ([docs/roadmap.md](roadmap.md)): a larger model; reach beyond the host; reliability; a Claude model backend, opt-in; kagent and Agent Substrate (ADR-0030); CI; read-only package mirrors; egress profiles per person; possibly a ghcr.io pull-through cache.
 

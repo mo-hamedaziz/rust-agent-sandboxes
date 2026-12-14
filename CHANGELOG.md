@@ -4,7 +4,9 @@ All notable changes to this project are recorded here, newest first. The format 
 
 ## [Unreleased]
 
-Roadmap step 14, **Linux support and published images** ([step 14](docs/steps/14-linux-and-published-images.md), [ADR-0038](docs/decisions/0038-linux-and-published-images.md)).
+## [0.9.0] - 2026-12-14
+
+Roadmap step 14, **Linux support and published images** ([step 14](docs/steps/14-linux-and-published-images.md), [ADR-0038](docs/decisions/0038-linux-and-published-images.md)), and the first release of the public repository ([ADR-0037](docs/decisions/0037-public-repository-fresh-history.md)). Release gate: `task down && task up` from scratch on macOS arm64 with the published images, **253 checks, 0 failures**; Linux x86_64 (`linux-proof.yml`): **256 checks, 202 passed, 0 failed, 54 skipped** without a model, then `task model:probe` with `qwen3:0.6b`; 86 Rust tests.
 
 ### Added
 - **`HOST_ADDRESS`**, the address pods use to reach Ollama on the host, in the `cluster-settings` ConfigMap next to `MODEL`; `scripts/host-address.sh` works it out (Colima: `192.168.5.2`; Linux: the `kind` network's gateway) and Flux substitutes it into the Ollama EndpointSlice, `agent-control`'s egress rule and the loopback guard. The checks read it from the cluster.
@@ -646,7 +648,8 @@ The entries below record the work step by step.
 #### Repository
 - Created the private GitHub repository `mo-hamedaziz/claude-agent-sandboxes` (first named `cma-local`, renamed the same day).
 
-[Unreleased]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/releases/tag/v0.8.0
 [0.7.0]: docs/releases/v0.7.0.md
 [0.6.0]: docs/releases/v0.6.0.md

@@ -66,7 +66,7 @@ Any MCP client can use the sandboxes, with or without the local model; each clie
 
 ## Status
 
-**[v0.8.0](CHANGELOG.md#080---2026-12-09)**: roadmap steps 0–13 are done and the runtime works end to end, with or without a model; sandboxes have no network unless a session picks an egress profile (`packages`, `git`), and a local folder can be copied into a workspace and back. Next (planned): Linux support with published images, and an OpenAI-compatible model API. See the [roadmap](docs/roadmap.md), and the [changelog](CHANGELOG.md) for every change.
+**[v0.9.0](CHANGELOG.md#090---2026-12-14)**: roadmap steps 0–14 are done and the runtime works end to end, with or without a model, on macOS (arm64, Colima) and Linux (x86_64, arm64); `task up` pulls the released images from ghcr.io. Sandboxes have no network unless a session picks an egress profile (`packages`, `git`), and a local folder can be copied into a workspace and back. Next (planned): an OpenAI-compatible model API. See the [roadmap](docs/roadmap.md), and the [changelog](CHANGELOG.md) for every change.
 
 ## Documentation
 

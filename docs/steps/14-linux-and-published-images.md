@@ -25,8 +25,8 @@ Run the project on a Linux host, x86_64 or arm64, as well as on macOS with Colim
 
 ## Verification
 
-- **Linux, x86_64** (GitHub runner, 4 CPUs, Docker 28; [run](https://github.com/mo-hamedaziz/rust-agent-sandboxes/actions/runs/49281256543)): `task up MODEL=none` from nothing in 14 minutes, the images pulled from ghcr.io (amd64), `HOST_ADDRESS=172.18.0.1`: **256 checks, 202 passed, 0 failed, 54 skipped** (the model checks). Then `model:check` (Ollama on `172.18.0.1:11434` only) and `model:probe` with `qwen3:0.6b`: chat from `agent-control`, the loopback guard, and both controls pass.
-- **macOS, arm64:** `task down && task up` from scratch with `qwen3.5:9b`, the images pulled from ghcr.io (arm64) through the cache: **253 checks, 253 passed**.
+- **Linux, x86_64** (GitHub runner, 4 CPUs, Docker 28): `task up MODEL=none` from nothing in 12 to 14 minutes, the images pulled from ghcr.io (amd64), `HOST_ADDRESS=172.18.0.1`: **256 checks, 202 passed, 0 failed, 54 skipped** (the model checks). Then `model:check` (Ollama on `172.18.0.1:11434` only) and `model:probe` with `qwen3:0.6b`: chat from `agent-control`, the loopback guard, and both controls pass. Same result twice: with the images built at `ac46528` ([run](https://github.com/mo-hamedaziz/rust-agent-sandboxes/actions/runs/49281256543)) and with the 0.9.0 images built at `e23e703` ([run](https://github.com/mo-hamedaziz/rust-agent-sandboxes/actions/runs/49287133676)).
+- **macOS, arm64:** `task down && task up` from scratch with `qwen3.5:9b`, the images pulled from ghcr.io (arm64) through the cache: **253 checks, 253 passed**, with both image sets.
 - **Shown able to fail:**
   - a wrong `HOST_ADDRESS` (`192.168.5.3`) fails `model:probe`'s Ollama and chat checks, and the right one passes them again;
   - `images:pin-published` refuses a commit with no images and a single-architecture image, leaving the pins unchanged;
