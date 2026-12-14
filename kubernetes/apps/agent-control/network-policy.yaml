@@ -32,7 +32,7 @@ spec:
     # With kube-proxy replacement the Service is translated to its backend before policy,
     # so the rule matches the backend address, not the ClusterIP.
     - toCIDR:
-        - 192.168.5.2/32
+        - ${HOST_ADDRESS}/32
       toPorts:
         - ports:
             - port: "11434"

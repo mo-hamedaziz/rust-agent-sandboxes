@@ -1,0 +1,112 @@
+# Publishes the project's five images to ghcr.io for arm64 and amd64 (ADR-0038). Run by hand only,
+# never on a push:
+#   gh workflow run publish-images.yml -f ref=<commit>            build, push, one image per arch,
+#                                                                 joined into <name>:<short commit>
+#   gh workflow run publish-images.yml -f ref=vX.Y.Z -f version=vX.Y.Z
+#                                                                 add vX.Y.Z to the images pinned in
+#                                                                 kubernetes/apps at ref; builds nothing
+# Each architecture builds natively on its own free runner, from rust/Dockerfile, so the images are
+# the ones `task image:NAME` builds locally. Then `task images:pin-published SHA=<short commit>`.
+name: publish-images
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to publish
+        required: true
+        default: main
+      version:
+        description: Release tag (vX.Y.Z) to add to the images pinned at ref; builds nothing
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGES: sandbox-worker dispatcher agent-loop agent-cli egress-proxy
+
+jobs:
+  build:
+    if: inputs.version == ''
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Build and push, ${{ matrix.arch }}
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sha=$(git rev-parse --short HEAD)
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for name in $IMAGES; do
+            docker build --quiet --target "$name" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+              --label "org.opencontainers.image.licenses=Apache-2.0" \
+              -t "$repo/$name:$sha-${{ matrix.arch }}" rust >/dev/null
+            docker push --quiet "$repo/$name:$sha-${{ matrix.arch }}"
+          done
+
+  join:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: One multi-arch image per name
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sha=$(git rev-parse --short HEAD)
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "| Image | Digest |" >>"$GITHUB_STEP_SUMMARY"; echo "|---|---|" >>"$GITHUB_STEP_SUMMARY"
+          for name in $IMAGES; do
+            docker buildx imagetools create -t "$repo/$name:$sha" "$repo/$name:$sha-amd64" "$repo/$name:$sha-arm64"
+            digest=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$repo/$name:$sha" | jq -r .digest)
+            echo "| \`$repo/$name:$sha\` | \`$digest\` |" >>"$GITHUB_STEP_SUMMARY"
+          done
+          echo "Pin them with: task images:pin-published SHA=$sha" >>"$GITHUB_STEP_SUMMARY"
+
+  tag:
+    if: inputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Tag ${{ inputs.version }}
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be vX.Y.Z"; exit 1; }
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # The images the release runs: those pinned at ref, which were built from an earlier commit.
+          for name in $IMAGES; do
+            pinned=$(scripts/pinned-image.sh "$name")
+            [ "${pinned%@*}" = "$repo/$name" ] || { echo "ERROR: $name is pinned to $pinned, not to $repo"; exit 1; }
+            docker buildx imagetools create -t "$repo/$name:$VERSION" "$pinned"
+            echo "$repo/$name:$VERSION -> ${pinned#*@}"
+          done

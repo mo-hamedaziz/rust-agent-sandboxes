@@ -1,6 +1,9 @@
-# A stable in-cluster name for Ollama, which runs on the host and listens on 127.0.0.1:11434 only.
-# Pods reach the host's loopback through Colima's gateway 192.168.5.2 (host.lima.internal), so Ollama
-# never has to listen on a network interface. Selectorless Service + hand-written EndpointSlice.
+# A stable in-cluster name for Ollama, which runs on the host. ${HOST_ADDRESS} is the address pods
+# use to reach the host, set by `task flux:bootstrap` (scripts/host-address.sh, ADR-0038):
+#   - Colima: its gateway 192.168.5.2 (host.lima.internal) forwards to the host's 127.0.0.1, so
+#     Ollama listens on loopback only;
+#   - Docker on Linux: the kind network's gateway, the address Ollama listens on.
+# Selectorless Service + hand-written EndpointSlice.
 apiVersion: v1
 kind: Service
 metadata:
@@ -26,4 +29,4 @@ ports:
     port: 11434
     protocol: TCP
 endpoints:
-  - addresses: ["192.168.5.2"]
+  - addresses: ["${HOST_ADDRESS}"]

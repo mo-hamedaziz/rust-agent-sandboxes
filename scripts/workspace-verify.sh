@@ -111,7 +111,7 @@ close "$e" >/dev/null
 WS3=verify-old-$RANDOM
 read -r _ x _ < <(open "$WS3"); close "$x" >/dev/null; claim_gone "$WS3"
 [ -n "$(pvc "$WS3" '{.metadata.name}')" ] || bad "retention: could not create $WS3"
-old=$(date -u -v-8d +%Y-%m-%dT%H:%M:%SZ)
+old=$(jq -nr 'now - 8 * 86400 | floor | todate')
 for w in $WS $WS3; do kubectl -n $S annotate pvc "workspace-ws-$w" --overwrite "agents.rust-agent-sandboxes/last-used=$old" >/dev/null; done
 deleted=0
 for i in $(seq 60); do
@@ -129,7 +129,7 @@ expect "true false" "$(jq -r --arg a "$WS" --arg b "$WS2" '[.[] | select(.name==
   "api: $WS in use, $WS2 free"
 expect 204 "$(close "$b")" "api: session on $WS ended"
 claim_gone "$WS"
-recent=$(( $(date +%s) - $(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$(pvc "$WS" '{.metadata.annotations.agents\.rust-agent-sandboxes/last-used}')" +%s 2>/dev/null || echo 0) ))
+recent=$(( $(date +%s) - $(jq -n --arg t "$(pvc "$WS" '{.metadata.annotations.agents\.rust-agent-sandboxes/last-used}')" '$t | fromdateiso8601' 2>/dev/null || echo 0) ))
 [ "$recent" -ge 0 ] && [ "$recent" -lt 120 ] && pass "api: ending the session recorded its last use (${recent}s ago)" || bad "api: last-used not updated (${recent}s)"
 for w in $WS $WS2; do expect 204 "$(api DELETE "/v1/workspaces/$w" | cut -d' ' -f1)" "api: workspace $w deleted"; done
 expect 404 "$(api DELETE "/v1/workspaces/$WS" | cut -d' ' -f1)" "api: deleting it again is 404"

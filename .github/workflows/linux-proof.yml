@@ -1,0 +1,78 @@
+# Proves `task up` on x86_64 Linux (ADR-0038). Run by hand only, never on a push:
+#   gh workflow run linux-proof.yml -f ref=<commit>
+# 1. `task up MODEL=none` from nothing on a free GitHub-hosted runner (Docker, no Colima): the
+#    cluster, gVisor, the images pinned in kubernetes/apps (pulled from ghcr.io), every check that
+#    needs no model, and the summary.
+# 2. Ollama on the host address with a tiny model, then `task model:probe`: the host address
+#    setting, the agent-control path to Ollama and the loopback guard, on Linux.
+# The checks' log is kept as an artifact.
+name: linux-proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to prove
+        required: true
+        default: main
+      probe_model:
+        description: Small model for the model:probe step
+        required: true
+        default: qwen3:0.6b
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      TOOLS: ${{ github.workspace }}/.tools
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Tools (pinned, checked by sha256)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zstd netcat-openbsd >/dev/null
+          scripts/linux-tools.sh "$TOOLS" ollama
+          echo "$TOOLS" >>"$GITHUB_PATH"
+
+      - name: Runner resources
+        run: |
+          echo "arch: $(uname -m), $(nproc) CPUs"; free -g | head -2; df -h / | tail -1
+          docker version --format 'docker {{.Server.Version}}'; node --version; python3 --version; cargo --version
+
+      - name: Browser for ui:verify
+        run: |
+          task ui:browser
+          sudo "$HOME/.cache/rust-agent-sandboxes/ui-test-venv/bin/playwright" install-deps chromium >/dev/null
+
+      - name: task up MODEL=none
+        run: task up MODEL=none
+
+      - name: model:probe with a small model on the host address
+        env:
+          PROBE_MODEL: ${{ inputs.probe_model }}
+        run: |
+          set -euo pipefail
+          host=$(scripts/host-address.sh)
+          OLLAMA_HOST="$host:11434" nohup "$TOOLS/ollama/bin/ollama" serve >"$RUNNER_TEMP/ollama.log" 2>&1 &
+          for _ in $(seq 30); do curl -fsS -m 2 "http://$host:11434/api/version" >/dev/null && break; sleep 1; done
+          OLLAMA_HOST="$host:11434" "$TOOLS/ollama/bin/ollama" pull "$PROBE_MODEL" >/dev/null
+          PATH="$TOOLS/ollama/bin:$PATH" task model:probe MODEL="$PROBE_MODEL"
+
+      - name: Checks log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-proof-checks
+          path: .checks.log
+          if-no-files-found: warn

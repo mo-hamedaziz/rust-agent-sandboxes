@@ -14,9 +14,9 @@ One file per decision, numbered in order. A record is never rewritten after it i
 | [0008](0008-free-local-model.md) | Use a free local model through Ollama instead of Claude Managed Agents | Accepted | 2026-11-26 |
 | [0009](0009-own-agent-runtime-in-rust.md) | Own agent runtime in Rust: loop, dispatcher, sandbox worker | Accepted | 2026-11-26 |
 | [0010](0010-sandbox-egress-dispatcher-only.md) | Sandbox egress limited to the dispatcher | Accepted | 2026-11-26 |
-| [0011](0011-ollama-through-colima-gateway.md) | Expose Ollama to the cluster through the Colima gateway, guarded by Cilium | Accepted | 2026-11-27 |
+| [0011](0011-ollama-through-colima-gateway.md) | Expose Ollama to the cluster through the Colima gateway, guarded by Cilium | Accepted; extended by 0038 | 2026-11-27 |
 | [0012](0012-sandbox-pod-relay-executor-split.md) | Split each sandbox pod into a relay and an executor container | Accepted | 2026-11-27 |
-| [0013](0013-images-built-in-colima-pinned-by-digest.md) | Build images in Colima, push to the local registry, pin by digest in git | Accepted | 2026-11-27 |
+| [0013](0013-images-built-in-colima-pinned-by-digest.md) | Build images in Colima, push to the local registry, pin by digest in git | Accepted; released images superseded by 0038 | 2026-11-27 |
 | [0014](0014-mit-license.md) | MIT License for the project's own code | Superseded by 0016 | 2026-11-27 |
 | [0015](0015-dispatcher-apis-and-identity.md) | Dispatcher with two APIs, service-account identity, and an MCP endpoint per session | Accepted | 2026-11-27 |
 | [0016](0016-apache-2.0-license.md) | Apache License 2.0 for the whole repository | Accepted; its adapted-files part superseded by 0032 | 2026-11-27 |
@@ -41,6 +41,7 @@ One file per decision, numbered in order. A record is never rewritten after it i
 | [0035](0035-egress-profiles.md) | Egress profiles (`none`, `packages`, `git`) in a ConfigMap, chosen per session; the dispatcher returns their hosts and cap to the egress proxy | Accepted | 2026-12-09 |
 | [0036](0036-workspace-sync.md) | Workspace sync: a gzip-compressed tar through the agent loop and the dispatcher, unpacked or packed in a short session; no links, nothing outside the folder, capped | Accepted | 2026-12-09 |
 | [0037](0037-public-repository-fresh-history.md) | Public repository with a fresh history: one commit in a new GitHub repository, the old one kept private as an archive; release binaries without the home folder | Accepted | 2026-12-14 |
+| [0038](0038-linux-and-published-images.md) | Linux hosts, and images published to ghcr.io: the host address as a setting, portable commands, multi-arch images built by a manual workflow, a manual Linux proof | Accepted | 2026-12-14 |
 
 ## Template
 

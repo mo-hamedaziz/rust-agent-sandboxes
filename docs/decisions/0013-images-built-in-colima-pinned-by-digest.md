@@ -1,6 +1,6 @@
 # ADR-0013: Build images in Colima, push to the local registry, pin by digest in git
 
-- Status: Accepted
+- Status: Accepted; superseded in part by [ADR-0038](0038-linux-and-published-images.md) (released images are published to ghcr.io; local builds remain for development)
 - Date: 2026-11-27
 
 ## Context

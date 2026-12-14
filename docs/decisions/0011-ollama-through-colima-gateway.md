@@ -1,6 +1,6 @@
 # ADR-0011: Expose Ollama to the cluster through the Colima gateway, guarded by Cilium
 
-- Status: Accepted
+- Status: Accepted; extended by [ADR-0038](0038-linux-and-published-images.md) (the host address is a setting; Linux hosts)
 - Date: 2026-11-27
 
 ## Context

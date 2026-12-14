@@ -74,10 +74,10 @@ spec:
           # reachable: wget succeeded, or the server answered with any HTTP status (wget exits 1 on a 404).
           # Anything else (bad address, timeout, refused) counts as blocked.
           reach() { out=$(wget -q -T 5 -O /dev/null "$1" 2>&1) && return 0; echo "$out" | grep -q "HTTP/"; }
-          if reach http://192.168.5.2:11434/api/version; then echo "FAIL loopback: host loopback reachable from default namespace"; exit 1; fi
+          if reach http://${HOST_ADDRESS}:11434/api/version; then echo "FAIL loopback: host loopback reachable from default namespace"; exit 1; fi
           echo "PASS loopback: host loopback blocked outside agent-control"
           # controls: the same pod still resolves external names through CoreDNS (which forwards to
-          # 192.168.5.2:53) and still reaches the internet, so the guard removed one destination only
+          # ${HOST_ADDRESS}:53) and still reaches the internet, so the guard removed one destination only
           if ! nslookup kind-registry. >/dev/null 2>&1; then echo "FAIL control: DNS for external names broken, guard is too broad"; exit 1; fi
           echo "PASS control: DNS for external names still works from default"
           if ! reach https://example.com; then echo "FAIL control: example.com unreachable, guard is too broad"; exit 1; fi

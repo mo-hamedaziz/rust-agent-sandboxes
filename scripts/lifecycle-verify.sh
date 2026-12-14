@@ -37,7 +37,7 @@ read -r sid sbx dsid < <(open_session)
 [ -n "${sid:-}" ] || { bad "could not open a session"; exit 1; }
 shutdown=$(kubectl -n $S get sandboxclaim "session-$dsid" -o jsonpath='{.spec.lifecycle.shutdownTime}')
 policy=$(kubectl -n $S get sandboxclaim "session-$dsid" -o jsonpath='{.spec.lifecycle.shutdownPolicy}')
-in=$(( $(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$shutdown" +%s 2>/dev/null || echo 0) - $(date +%s) ))
+in=$(( $(jq -n --arg t "$shutdown" '$t | fromdateiso8601' 2>/dev/null || echo 0) - $(date +%s) ))
 if [ "$policy" = Delete ] && [ $in -gt 7600 ] && [ $in -le 7800 ]; then
   pass "claim session-$dsid expires in $((in / 60)) min (shutdownPolicy Delete): controller-side backstop"
 else bad "claim expiry: policy=$policy shutdownTime=$shutdown (in ${in}s)"; fi

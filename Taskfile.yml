@@ -19,6 +19,10 @@ vars:
   # Pull-through cache for quay.io (Cilium, Hubble, cert-manager, trust-manager): images are fetched
   # once and served from a volume in Colima on every later `task up`.
   QUAY_CACHE_NAME: kind-quay-cache
+  # The same for ghcr.io, where the project's released images are published (ADR-0038).
+  GHCR_CACHE_NAME: kind-ghcr-cache
+  # Published images: built by .github/workflows/publish-images.yml, pinned by `task images:pin-published`.
+  GHCR_REPO: ghcr.io/mo-hamedaziz/rust-agent-sandboxes
   ARTIFACT_REPO: rust-agent-sandboxes
   # Local model served by Ollama on the host (chosen in step 2, docs/steps/02-model.md).
   # `none` runs everything without a model (ADR-0033): `task up MODEL=none`.
@@ -37,18 +41,29 @@ tasks:
   # Pre-flight
   # ---------------------------------------------------------------------------
   check:
-    desc: Check that the tools are installed and Docker runs in Colima
+    desc: Check that the tools are installed and Docker runs (in Colima on macOS, natively on Linux)
     cmds:
       - |
         absent=""
-        for tool in colima docker kind kubectl helm cilium flux jq yq zstd shasum openssl nc; do
+        os=$(uname -s)
+        tools="docker kind kubectl helm cilium flux jq yq zstd openssl nc"
+        [ "$os" = Darwin ] && tools="colima $tools"
+        for tool in $tools; do
           command -v "$tool" >/dev/null 2>&1 || absent="$absent $tool"
         done
+        command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || absent="$absent sha256sum|shasum"
         if [ -n "$absent" ]; then echo "ERROR: not installed:$absent"; exit 1; fi
-        if ! colima status >/dev/null 2>&1; then echo "ERROR: start Colima first (colima start)"; exit 1; fi
-        ctx=$(docker context show)
-        if [ "$ctx" != colima ]; then echo "ERROR: docker uses context '$ctx', not colima"; exit 1; fi
-        echo "All tools present; Docker runs in Colima."
+        case "$os" in
+          Darwin)
+            if ! colima status >/dev/null 2>&1; then echo "ERROR: start Colima first (colima start)"; exit 1; fi
+            ctx=$(docker context show)
+            if [ "$ctx" != colima ]; then echo "ERROR: docker uses context '$ctx', not colima"; exit 1; fi
+            echo "All tools present; Docker runs in Colima." ;;
+          Linux)
+            docker info >/dev/null 2>&1 || { echo "ERROR: Docker is not running, or this user may not use it"; exit 1; }
+            echo "All tools present; Docker runs on this Linux host." ;;
+          *) echo "ERROR: unsupported host OS $os (macOS with Colima, or Linux)"; exit 1 ;;
+        esac
 
   # ---------------------------------------------------------------------------
   # Bootstrap layer (imperative, once): cluster, registry, CNI, gVisor binaries, Flux
@@ -90,6 +105,17 @@ tasks:
           docker network connect kind {{.QUAY_CACHE_NAME}}
         fi
         echo "Pull-through cache {{.QUAY_CACHE_NAME}}:5000 for quay.io (kind network)."
+        if [ "$(docker inspect -f '{{"{{"}}.State.Running{{"}}"}}' {{.GHCR_CACHE_NAME}} 2>/dev/null || true)" != "true" ]; then
+          docker rm -f {{.GHCR_CACHE_NAME}} >/dev/null 2>&1 || true
+          docker run -d --restart=always --name {{.GHCR_CACHE_NAME}} \
+            -e REGISTRY_PROXY_REMOTEURL=https://ghcr.io \
+            -v {{.GHCR_CACHE_NAME}}-data:/var/lib/registry \
+            {{.REGISTRY_IMAGE}} >/dev/null
+        fi
+        if [ "$(docker inspect -f '{{"{{"}}json .NetworkSettings.Networks.kind{{"}}"}}' {{.GHCR_CACHE_NAME}})" = "null" ]; then
+          docker network connect kind {{.GHCR_CACHE_NAME}}
+        fi
+        echo "Pull-through cache {{.GHCR_CACHE_NAME}}:5000 for ghcr.io (kind network)."
 
   registry:hosts:
     desc: Point every node's containerd at the local registry for localhost:{{.REGISTRY_PORT}} images
@@ -98,12 +124,15 @@ tasks:
         set -euo pipefail
         dir="/etc/containerd/certs.d/localhost:{{.REGISTRY_PORT}}"
         quay=/etc/containerd/certs.d/quay.io
+        ghcr=/etc/containerd/certs.d/ghcr.io
         for node in $(kind get nodes --name {{.CLUSTER_NAME}}); do
-          docker exec "$node" mkdir -p "$dir" "$quay"
+          docker exec "$node" mkdir -p "$dir" "$quay" "$ghcr"
           printf '[host."http://{{.REGISTRY_NAME}}:5000"]\n' | docker exec -i "$node" cp /dev/stdin "$dir/hosts.toml"
-          # quay.io through the cache first, quay.io itself if the cache fails.
+          # quay.io and ghcr.io through their caches first, the registry itself if a cache fails.
           printf 'server = "https://quay.io"\n\n[host."http://{{.QUAY_CACHE_NAME}}:5000"]\n  capabilities = ["pull", "resolve"]\n' \
             | docker exec -i "$node" cp /dev/stdin "$quay/hosts.toml"
+          printf 'server = "https://ghcr.io"\n\n[host."http://{{.GHCR_CACHE_NAME}}:5000"]\n  capabilities = ["pull", "resolve"]\n' \
+            | docker exec -i "$node" cp /dev/stdin "$ghcr/hosts.toml"
         done
       # KEP-1755: lets tools discover the local registry
       - |
@@ -122,8 +151,8 @@ tasks:
   registry:down:
     desc: Remove the local registry container (keeps its data volume)
     cmds:
-      - docker rm -f {{.REGISTRY_NAME}} {{.QUAY_CACHE_NAME}} >/dev/null 2>&1 || true
-      - echo "Registry and quay.io cache removed. Volumes {{.REGISTRY_NAME}}-data and {{.QUAY_CACHE_NAME}}-data kept (docker volume rm ... to delete)."
+      - docker rm -f {{.REGISTRY_NAME}} {{.QUAY_CACHE_NAME}} {{.GHCR_CACHE_NAME}} >/dev/null 2>&1 || true
+      - echo "Registry and caches removed. Volumes {{.REGISTRY_NAME}}-data, {{.QUAY_CACHE_NAME}}-data and {{.GHCR_CACHE_NAME}}-data kept (docker volume rm ... to delete)."
 
   cilium:install:
     desc: Install Cilium {{.CILIUM_VERSION}} (CNI, Service routing, Gateway) with the Gateway API CRDs
@@ -184,7 +213,8 @@ tasks:
         url="https://storage.googleapis.com/gvisor/releases/release/{{.GVISOR_RELEASE}}/$machine/gvisor.tar.zstd"
         echo "Fetching $url"
         curl -fsSL "$url" -o "$work/gvisor.tar.zstd"
-        actual=$(shasum -a 512 "$work/gvisor.tar.zstd" | cut -d' ' -f1)
+        if command -v sha512sum >/dev/null 2>&1; then actual=$(sha512sum "$work/gvisor.tar.zstd" | cut -d' ' -f1)
+        else actual=$(shasum -a 512 "$work/gvisor.tar.zstd" | cut -d' ' -f1); fi
         if [ "$actual" != "$expected" ]; then echo "sha512 mismatch for gvisor.tar.zstd: $actual"; exit 1; fi
         echo "gvisor.tar.zstd: sha512 OK"
         # The node image has no zstd, so the archive is unpacked here. runsc expects its
@@ -211,7 +241,13 @@ tasks:
     cmds:
       # Read by the apps Kustomization's postBuild substitution: `task up MODEL=none` runs the
       # agent loop without a model (ADR-0033). Written first, so the first reconcile sees it.
-      - kubectl -n flux-system create configmap cluster-settings --from-literal=MODEL={{.MODEL}} --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+      # HOST_ADDRESS: how pods reach Ollama on the host (scripts/host-address.sh, ADR-0038).
+      - |
+        set -euo pipefail
+        host=$(scripts/host-address.sh)
+        kubectl -n flux-system create configmap cluster-settings --from-literal=MODEL={{.MODEL}} \
+          --from-literal=HOST_ADDRESS="$host" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+        echo "Settings: MODEL={{.MODEL}} HOST_ADDRESS=$host"
       - kubectl apply -f kubernetes/flux/
       # Flux does not watch the ConfigMap: ask for a reconcile, so a changed MODEL applies now.
       - kubectl -n flux-system annotate kustomization apps reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite >/dev/null
@@ -287,17 +323,24 @@ tasks:
         docker build --quiet --target {{.NAME}} -t "{{.REF}}:$tag" rust >/dev/null
         digest=$(docker push "{{.REF}}:$tag" | grep -o 'digest: sha256:[0-9a-f]*' | cut -d' ' -f2)
         [ -n "$digest" ] || { echo "ERROR: no digest from docker push"; exit 1; }
-        yq -i '(.images[] | select(.name == "{{.NAME}}")).digest = "'"$digest"'"' kubernetes/apps/kustomization.yaml
+        yq -i '(.images[] | select(.name == "{{.NAME}}")) |= (.newName = "{{.REF}}" | .digest = "'"$digest"'")' kubernetes/apps/kustomization.yaml
         echo "Pushed {{.REF}}:$tag"
         echo "Pinned {{.REF}}@$digest in kubernetes/apps/kustomization.yaml (run task push:apps to deploy)"
 
   image:ensure:
-    desc: Rebuild any image whose pinned digest is not in the local registry (e.g. after deleting its volume)
+    desc: Check that every pinned image exists; rebuild a local one that is missing (e.g. after deleting its volume)
     internal: true
     cmds:
       - |
         for name in $(yq '.images[].name' kubernetes/apps/kustomization.yaml); do
           digest=$(yq ".images[] | select(.name == \"$name\") | .digest" kubernetes/apps/kustomization.yaml)
+          ref=$(scripts/pinned-image.sh "$name")
+          if [ "${ref#ghcr.io/}" != "$ref" ]; then
+            # Published (ADR-0038): the nodes pull it through the ghcr.io cache; nothing to build.
+            if docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then echo "$name@$digest is published on ghcr.io."
+            else echo "ERROR: $ref is not on ghcr.io (task images:pin-published, or task image:$name to build it here)"; exit 1; fi
+            continue
+          fi
           if curl -sf -o /dev/null -I \
               -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.docker.distribution.manifest.list.v2+json' \
               "http://localhost:{{.REGISTRY_PORT}}/v2/{{.ARTIFACT_REPO}}/$name/manifests/$digest"; then
@@ -306,6 +349,24 @@ tasks:
             echo "$name@$digest missing from the registry, rebuilding (the new digest will differ: commit it)."
             task image:$name
           fi
+        done
+
+  images:pin-published:
+    desc: "Pin the images published for a commit on ghcr.io (both architectures) in kubernetes/apps (SHA=<short commit>)"
+    requires:
+      vars: [SHA]
+    cmds:
+      - |
+        set -euo pipefail
+        for name in $(yq '.images[].name' kubernetes/apps/kustomization.yaml); do
+          ref="{{.GHCR_REPO}}/$name:{{.SHA}}"
+          index=$(docker buildx imagetools inspect --format '{{"{{"}}json .Manifest{{"}}"}}' "$ref") \
+            || { echo "ERROR: $ref not found (gh workflow run publish-images.yml -f ref=...)"; exit 1; }
+          platforms=$(jq -r '[.manifests[]?.platform | select(.os == "linux") | .architecture] | sort | join(",")' <<<"$index")
+          [ "$platforms" = "amd64,arm64" ] || { echo "ERROR: $ref has platforms '$platforms', expected amd64,arm64"; exit 1; }
+          digest=$(jq -r .digest <<<"$index")
+          yq -i '(.images[] | select(.name == "'"$name"'")) |= (.newName = "{{.GHCR_REPO}}/'"$name"'" | .digest = "'"$digest"'")' kubernetes/apps/kustomization.yaml
+          echo "Pinned {{.GHCR_REPO}}/$name@$digest ($platforms)"
         done
 
   sandbox:verify:
@@ -327,7 +388,14 @@ tasks:
     status:
       - test -x "$HOME/.cache/rust-agent-sandboxes/mcp-test-venv/bin/python"
     cmds:
-      - /opt/homebrew/bin/python3.14 -m venv "$HOME/.cache/rust-agent-sandboxes/mcp-test-venv"
+      # The MCP SDK needs Python 3.10 or later; macOS's own python3 is older, so try newer names first.
+      - |
+        for py in python3.14 python3.13 python3.12 python3.11 python3.10 python3; do
+          command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 10))' && break
+          py=""
+        done
+        [ -n "$py" ] || { echo "ERROR: Python 3.10 or later not found"; exit 1; }
+        "$py" -m venv "$HOME/.cache/rust-agent-sandboxes/mcp-test-venv"
       - '"$HOME/.cache/rust-agent-sandboxes/mcp-test-venv/bin/pip" install --quiet mcp==2.3.0'
 
   mcp:verify:
@@ -453,6 +521,10 @@ tasks:
         reg=localhost:{{.REGISTRY_PORT}}/{{.ARTIFACT_REPO}}
         for name in $(yq '.images[].name' kubernetes/apps/kustomization.yaml); do
           digest=$(yq ".images[] | select(.name == \"$name\") | .digest" kubernetes/apps/kustomization.yaml)
+          ref=$(scripts/pinned-image.sh "$name")
+          if [ "${ref#ghcr.io/}" != "$ref" ]; then
+            echo "image    $ref (published; tagged {{.VERSION}} on ghcr.io by publish-images.yml -f version={{.VERSION}})"; continue
+          fi
           docker buildx imagetools create --tag "$reg/$name:{{.VERSION}}" "$reg/$name@$digest" >/dev/null 2>&1
           echo "image    $reg/$name:{{.VERSION}} -> $digest"
         done
@@ -472,6 +544,7 @@ tasks:
     cmds:
       - |
         set -euo pipefail
+        sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
         bin=rust/target/release/agent-cli
         if grep -qaF "$HOME" "$bin"; then
           echo "ERROR: $bin contains the path $HOME; rebuild with: task agent:cli --force"; exit 1
@@ -479,8 +552,21 @@ tasks:
         echo "binary   $bin names no home folder"
         mkdir -p dist
         tar -C rust/target/release -czf "dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz" agent-cli
-        (cd dist && shasum -a 256 "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz" > "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz.sha256")
-        echo "binary   dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz ($(cut -c1-16 dist/*{{.VERSION}}*.sha256)...)"
+        (cd dist && sha256 "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz" > "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz.sha256")
+        echo "binary   dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz ($(cut -c1-16 dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz.sha256)...)"
+        # Linux: the static binaries of the published agent-cli image, one per architecture (ADR-0038).
+        img=$(scripts/pinned-image.sh agent-cli)
+        if [ "${img#ghcr.io/}" = "$img" ]; then echo "binary   no Linux binaries: agent-cli is not pinned to ghcr.io"; exit 0; fi
+        for pair in amd64:x86_64 arm64:aarch64; do
+          platform=${pair%%:*}; target="${pair#*:}-unknown-linux-musl"
+          work=$(mktemp -d); cid=$(docker create --platform "linux/$platform" "$img")
+          docker cp "$cid:/agent-cli" "$work/agent-cli" >/dev/null; docker rm "$cid" >/dev/null
+          if grep -qaE '/(Users|home)/' "$work/agent-cli"; then echo "ERROR: the $platform binary names a home folder"; exit 1; fi
+          file="agent-cli-{{.VERSION}}-$target.tar.gz"
+          tar -C "$work" -czf "dist/$file" agent-cli && rm -rf "$work"
+          (cd dist && sha256 "$file" > "$file.sha256")
+          echo "binary   dist/$file ($(cut -c1-16 "dist/$file.sha256")...)"
+        done
 
   push:artifact:
     internal: true
@@ -520,15 +606,24 @@ tasks:
   # Model (Ollama on the host, loopback only)
   # ---------------------------------------------------------------------------
   model:check:
-    desc: Check that Ollama runs on 127.0.0.1 only and has {{.MODEL}}
+    desc: "Check that Ollama listens on one address only (127.0.0.1 on Colima, the host address on Linux) and has {{.MODEL}}"
     cmds:
       - |
         set -euo pipefail
-        curl -fsS -m 3 http://127.0.0.1:11434/api/version >/dev/null || { echo "ERROR: Ollama not running (brew services start ollama)"; exit 1; }
-        listen=$(lsof -nP -iTCP:11434 -sTCP:LISTEN | awk 'NR>1{print $9}' | sort -u)
-        [ "$listen" = "127.0.0.1:11434" ] || { echo "ERROR: Ollama listens on '$listen', expected 127.0.0.1:11434 only"; exit 1; }
+        # Colima forwards the host address to the host's loopback; on Linux, Ollama listens on the
+        # host address itself (OLLAMA_HOST), never on every interface (ADR-0038).
+        if [ "$(uname -s)" = Darwin ]; then want=127.0.0.1; hint="brew services start ollama"
+        else want=$(scripts/host-address.sh); hint="OLLAMA_HOST=$want:11434 ollama serve"; fi
+        export OLLAMA_HOST="$want:11434"
+        curl -fsS -m 3 "http://$want:11434/api/version" >/dev/null || { echo "ERROR: Ollama not running on $want:11434 ($hint)"; exit 1; }
+        if command -v lsof >/dev/null 2>&1; then
+          listen=$(lsof -nP -iTCP:11434 -sTCP:LISTEN | awk 'NR>1{print $9}' | sort -u)
+        else
+          listen=$(ss -Hltn 'sport = :11434' | awk '{print $4}' | sort -u)
+        fi
+        [ "$listen" = "$want:11434" ] || { echo "ERROR: Ollama listens on '$listen', expected $want:11434 only"; exit 1; }
         ollama show {{.MODEL}} >/dev/null 2>&1 || { echo "ERROR: model {{.MODEL}} missing (ollama pull {{.MODEL}})"; exit 1; }
-        echo "Ollama on 127.0.0.1:11434 only, model {{.MODEL}} present."
+        echo "Ollama on $want:11434 only, model {{.MODEL}} present."
 
   model:eval:
     desc: "Tool-calling smoke test for a model on the host (MODEL=... RUNS=5)"
@@ -549,7 +644,7 @@ tasks:
       - task: model:check
       - kubectl delete pod model-probe -n agent-control --ignore-not-found >/dev/null
       - kubectl delete pod loopback-probe -n default --ignore-not-found >/dev/null
-      - sed 's/\${MODEL}/{{.MODEL}}/' kubernetes/verify/model-probe.yaml | kubectl apply -f - >/dev/null
+      - sed -e 's/\${MODEL}/{{.MODEL}}/' -e "s/\${HOST_ADDRESS}/$(scripts/host-address.sh)/" kubernetes/verify/model-probe.yaml | kubectl apply -f - >/dev/null
       - |
         rc=0
         for p in agent-control/model-probe default/loopback-probe; do

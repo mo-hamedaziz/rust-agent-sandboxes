@@ -12,5 +12,5 @@ url=""
 for _ in $(seq 50); do url=$(grep -o 'http://127.0.0.1:[0-9]*/?key=[0-9a-f]*' "$LOG" | head -1); [ -n "$url" ] && break; sleep 0.2; done
 [ -n "$url" ] || { echo "FAIL ui: agent-cli ui did not start: $(cat "$LOG")"; exit 1; }
 echo "PASS ui: agent-cli ui listens on $(sed 's|/?key=.*||' <<<"$url") (loopback only)"
-shot=${UI_SCREENSHOT:-$(mktemp -t ui-session).png}
+shot=${UI_SCREENSHOT:-$(mktemp -t ui-session.XXXXXX).png}
 "$VENV/bin/python" scripts/ui-test.py "$url" "$shot"

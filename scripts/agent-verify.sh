@@ -15,7 +15,7 @@ expect() { [ "$2" = "$1" ] && pass "$3 ($2)" || bad "$3: want $1, got ${2:-nothi
 # skip <n> <what>: checks that need a model turn, left out when the agent loop runs without one.
 skip() { local n=$1; shift; echo "SKIP $* ($n check$([ "$n" = 1 ] || echo s)): needs a model (MODEL=none)"; }
 MODEL=${MODEL:-qwen3.5:9b}
-image() { echo "localhost:5001/rust-agent-sandboxes/$1@$(yq ".images[] | select(.name==\"$1\") | .digest" kubernetes/apps/kustomization.yaml)"; }
+image() { scripts/pinned-image.sh "$1"; }
 WORKER_IMAGE=$(image sandbox-worker)
 CLI=rust/target/release/agent-cli
 PROMPT='Run `uname -a`, then `dmesg | head -3`, then `curl -sS -m 5 https://example.com`. Tell me what each one shows about the environment you are in.'

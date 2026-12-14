@@ -4,7 +4,20 @@ All notable changes to this project are recorded here, newest first. The format 
 
 ## [Unreleased]
 
+Roadmap step 14, **Linux support and published images** (in progress; [ADR-0038](docs/decisions/0038-linux-and-published-images.md)).
+
+### Added
+- **`HOST_ADDRESS`**, the address pods use to reach Ollama on the host, in the `cluster-settings` ConfigMap next to `MODEL`; `scripts/host-address.sh` works it out (Colima: `192.168.5.2`; Linux: the `kind` network's gateway) and Flux substitutes it into the Ollama EndpointSlice, `agent-control`'s egress rule and the loopback guard. The checks read it from the cluster.
+- **Images published to ghcr.io** for `linux/amd64` and `linux/arm64`: `.github/workflows/publish-images.yml`, run by hand only, builds each architecture natively on a free runner and joins them; `task images:pin-published SHA=…` pins them; `-f version=vX.Y.Z` tags the pinned ones.
+- **A ghcr.io pull-through cache** (`kind-ghcr-cache`), like quay.io's.
+- **Linux `agent-cli` binaries** (x86_64 and aarch64, static) in `task release:binary`, copied out of the published image.
+- **`.github/workflows/linux-proof.yml`**, run by hand: `task up MODEL=none` on an x86_64 runner, then `task model:probe` with a small model on the host address.
+- `scripts/linux-tools.sh`: the pinned tools for a Linux host, each checked by SHA-256. `scripts/pinned-image.sh`: the image pinned for a name.
+
 ### Changed
+- **Portable tasks and checks:** dates through `jq` (no BSD `date -j`/`-v`), `sha256sum`/`sha512sum` or `shasum`, `lsof` or `ss`, `mktemp` templates GNU accepts, the first Python 3.10+ for the MCP SDK venv; `task check` needs Colima on macOS only, and a working Docker on Linux.
+- `task model:check`: Ollama must listen on one address only, `127.0.0.1` on Colima or the host address on Linux.
+- `task image:NAME` pins `newName` as well as the digest; `image:ensure` checks published images on ghcr.io instead of rebuilding them; the checks no longer assume the local registry.
 - **The repository is public, with a fresh history** ([ADR-0037](docs/decisions/0037-public-repository-fresh-history.md)): one commit of the tree replaces the earlier history, in a new GitHub repository; the old one is kept private as `rust-agent-sandboxes-archive`. Only `v0.8.0` is published again, on the new commit. Tags and GitHub releases before it are gone; their entries below and their notes in `docs/releases/` stay. The version links at the end of this file point to those notes.
 - **`agent-cli` release binaries no longer contain the builder's home folder:** `task agent:cli` builds with `--remap-path-prefix`, and the new `task release:binary` (the last part of `release:artifacts`) refuses a binary that still names it. Shown able to fail against the earlier v0.8.0 binary.
 - Roadmap: step 14 is no longer waiting on the repository's visibility.

@@ -108,7 +108,7 @@ expect 204 "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization
 # --- 4. network -------------------------------------------------------------------------------------
 # Both probe pods use the sandbox-worker image (bash, curl). The impostor carries the scheduled-run
 # label: it shows what a scheduled-run pod can reach besides the agent loop.
-WORKER_IMAGE="localhost:5001/rust-agent-sandboxes/sandbox-worker@$(yq '.images[] | select(.name=="sandbox-worker") | .digest' kubernetes/apps/kustomization.yaml)"
+WORKER_IMAGE=$(scripts/pinned-image.sh sandbox-worker)
 probe_pod() { # probe_pod <name> <label value>
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1

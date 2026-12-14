@@ -97,7 +97,7 @@ expect 204 "$(code DELETE "/v1/sessions/$sid" "$OWNER_T")" "isolation: owner del
 fi
 
 # --- 4. a network label alone is not enough ----------------------------------------------------------
-WORKER_IMAGE="localhost:5001/rust-agent-sandboxes/sandbox-worker@$(yq '.images[] | select(.name=="sandbox-worker") | .digest' kubernetes/apps/kustomization.yaml)"
+WORKER_IMAGE=$(scripts/pinned-image.sh sandbox-worker)
 kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod

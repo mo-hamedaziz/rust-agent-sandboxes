@@ -12,10 +12,12 @@ S=agent-sandboxes C=agent-control
 fail=0
 pass() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; fail=1; }
-image() { echo "localhost:5001/rust-agent-sandboxes/$1@$(yq ".images[] | select(.name==\"$1\") | .digest" kubernetes/apps/kustomization.yaml)"; }
+image() { scripts/pinned-image.sh "$1"; }
 DISPATCHER_IMAGE=$(image dispatcher)
 WORKER_IMAGE=$(image sandbox-worker)
 DISP=dispatcher.$S.svc.cluster.local
+# How pods reach the host (Ollama), as task flux:bootstrap set it (ADR-0038).
+HOST_ADDRESS=$(kubectl -n flux-system get configmap cluster-settings -o jsonpath='{.data.HOST_ADDRESS}')
 
 kubectl -n $S rollout status deploy/dispatcher --timeout=120s >/dev/null && pass "dispatcher: rolled out" || bad "dispatcher: not ready"
 
@@ -125,7 +127,7 @@ dpod=$(kubectl -n $S get pod -l app.kubernetes.io/name=dispatcher -o jsonpath='{
 # The command often finishes before `kubectl debug -i` attaches, so read its logs instead.
 ctr=verify-egress-$RANDOM
 kubectl -n $S debug "pod/$dpod" --profile=restricted --image="$WORKER_IMAGE" --container=$ctr -q -- \
-  bash -c 'for u in https://10.96.0.1/version http://1.1.1.1 http://192.168.5.2:11434; do curl -k -s -m 5 -o /dev/null -w "%{http_code} " $u; done; echo end' >/dev/null 2>&1
+  bash -c 'for u in https://10.96.0.1/version http://1.1.1.1 http://'"$HOST_ADDRESS"':11434; do curl -k -s -m 5 -o /dev/null -w "%{http_code} " $u; done; echo end' >/dev/null 2>&1
 dbg=""
 for _ in $(seq 30); do
   dbg=$(kubectl -n $S logs "$dpod" -c $ctr 2>/dev/null)
@@ -135,6 +137,6 @@ done
 read -r api internet mac _ <<<"$dbg"
 [ -n "$api" ] && [ "$api" != 000 ] && pass "network: dispatcher reaches the API server ($api)" || bad "network: dispatcher cannot reach the API server (${api:-none})"
 expect 000 "$internet" "network: dispatcher cannot reach the internet"
-expect 000 "$mac"      "network: dispatcher cannot reach the host's loopback"
+expect 000 "$mac"      "network: dispatcher cannot reach the host address ($HOST_ADDRESS)"
 
 exit $fail

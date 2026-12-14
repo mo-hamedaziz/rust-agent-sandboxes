@@ -16,7 +16,7 @@ fail=0
 pass() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; fail=1; }
 expect() { [ "$2" = "$1" ] && pass "$3 ($2)" || bad "$3: want $1, got ${2:-nothing}"; }
-WORKER_IMAGE="localhost:5001/rust-agent-sandboxes/sandbox-worker@$(yq '.images[] | select(.name=="sandbox-worker") | .digest' kubernetes/apps/kustomization.yaml)"
+WORKER_IMAGE=$(scripts/pinned-image.sh sandbox-worker)
 
 # --- 1. PKI ---------------------------------------------------------------------------------------
 expect "True True" "$(kubectl -n flux-system get helmrelease cert-manager trust-manager -o jsonpath='{range .items[*]}{.status.conditions[?(@.type=="Ready")].status} {end}' | xargs)" \

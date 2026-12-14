@@ -11,7 +11,7 @@ S=agent-sandboxes
 fail=0
 pass() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; fail=1; }
-IMAGE="localhost:5001/rust-agent-sandboxes/sandbox-worker@$(yq '.images[] | select(.name=="sandbox-worker") | .digest' kubernetes/apps/kustomization.yaml)"
+IMAGE=$(scripts/pinned-image.sh sandbox-worker)
 MANIFEST=$(sed "s|\${IMAGE}|$IMAGE|" kubernetes/verify/egress-control.yaml)
 pod_doc() { yq 'select(.kind == "Pod")' <<<"$MANIFEST"; }
 open_doc() { yq 'select(.kind == "CiliumNetworkPolicy")' <<<"$MANIFEST"; }

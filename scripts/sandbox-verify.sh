@@ -68,7 +68,8 @@ if grep -q "example.com: REFUSED" <<<"$out"; then pass "dns: other names refused
 # --noproxy: commands have http(s)_proxy set to the egress forwarder (ADR-0034); these checks are
 # about the direct path, which Cilium closes (the proxied path: task egress:verify).
 node_ip=$(kubectl get pod -n "$NS" "$pod" -o jsonpath='{.status.hostIP}')
-for target in "http://1.1.1.1 internet" "http://192.168.5.2:11434 host-loopback(Ollama)" \
+host=$(kubectl -n flux-system get configmap cluster-settings -o jsonpath='{.data.HOST_ADDRESS}')   # ADR-0038
+for target in "http://1.1.1.1 internet" "http://$host:11434 host-address(Ollama)" \
               "https://10.96.0.1 kubernetes-API" "https://$node_ip:10250/pods kubelet"; do
   set -- $target
   out=$(sh_in "curl --noproxy '*' -k -sS -m 5 -o /dev/null $1; echo rc=\$?")
