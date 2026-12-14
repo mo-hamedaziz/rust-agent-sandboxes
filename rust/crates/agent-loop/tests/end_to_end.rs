@@ -1,4 +1,5 @@
-//! The whole runtime in-process: agent loop -> fake Ollama (scripted model) and -> dispatcher (fake
+//! The whole runtime in-process: agent loop -> fake model server (scripted model, Ollama's API and
+//! a strict OpenAI-style one) and -> dispatcher (fake
 //! claims, static tokens) -> real relay -> real executor, driven by the real client.
 
 use std::collections::HashMap;
@@ -6,12 +7,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agent_loop::agent::{Agent, Config, SYSTEM_PROMPT};
-use agent_loop::ollama::Ollama;
+use agent_loop::model::{Api, Model, Settings};
 use agent_loop::store::Store;
 use agent_protocol::client::{AgentClient, AgentToken};
 use agent_protocol::{EventKind, State};
 use axum::Json;
 use axum::extract::State as AxState;
+use axum::http::{HeaderMap, StatusCode};
 use dispatcher::auth::{Authenticator, Caller, Policy};
 use dispatcher::client::ControlClient;
 use dispatcher::sandboxes::Sandboxes;
@@ -32,11 +34,90 @@ type Seen = Arc<Mutex<Vec<Value>>>;
 /// - `looping`: asks for a tool call every time (to hit the turn limit).
 async fn fake_chat(AxState(seen): AxState<Seen>, Json(req): Json<Value>) -> Json<Value> {
     seen.lock().unwrap().push(req.clone());
+    Json(json!({"model": req["model"], "message": script(&req), "done": true}))
+}
+
+/// The key the OpenAI-style fake accepts.
+const KEY: &str = "test-key";
+
+/// The same scripted model behind a strict OpenAI-style `/v1/chat/completions` (ADR-0039): it
+/// refuses a missing or wrong key (401), and a request a strict server would refuse (400): Ollama
+/// fields, a tool call whose arguments are not a string, a tool result that names no call of the
+/// assistant message before it, or a call left unanswered.
+async fn fake_openai(
+    AxState(seen): AxState<Seen>,
+    headers: HeaderMap,
+    Json(req): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    seen.lock().unwrap().push(req.clone());
+    if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some(&format!("Bearer {KEY}"))
+    {
+        return Err((StatusCode::UNAUTHORIZED, "invalid api key".into()));
+    }
+    let bad = |m: String| Err((StatusCode::BAD_REQUEST, m));
+    for field in ["think", "options"] {
+        if req.get(field).is_some() {
+            return bad(format!("unknown field {field}"));
+        }
+    }
+    let mut open: Vec<String> = Vec::new();
+    for m in req["messages"].as_array().unwrap() {
+        match m["role"].as_str().unwrap() {
+            "tool" => {
+                if m.get("tool_name").is_some() {
+                    return bad("unknown field tool_name".into());
+                }
+                let id = m["tool_call_id"].as_str().unwrap_or_default();
+                let Some(i) = open.iter().position(|o| o == id) else {
+                    return bad(format!("tool_call_id {id:?} answers no call"));
+                };
+                open.remove(i);
+            }
+            role => {
+                if !open.is_empty() {
+                    return bad(format!("calls {open:?} unanswered before a {role} message"));
+                }
+                for c in m["tool_calls"].as_array().into_iter().flatten() {
+                    if !c["function"]["arguments"].is_string() || c["type"] != "function" {
+                        return bad(format!("malformed tool call {c}"));
+                    }
+                    open.push(c["id"].as_str().unwrap().to_string());
+                }
+            }
+        }
+    }
+    // The neutral scripted message, sent the way OpenAI-style servers do: string arguments,
+    // ids, null content beside tool calls.
+    let n = seen.lock().unwrap().len();
+    let mut message = script(&req);
+    let finish = if let Some(calls) = message["tool_calls"].as_array().cloned() {
+        message["content"] = Value::Null;
+        message["tool_calls"] = calls
+            .iter()
+            .enumerate()
+            .map(|(k, c)| {
+                json!({"id": format!("call_{n}_{k}"), "index": k, "type": "function",
+                "function": {"name": c["function"]["name"],
+                    "arguments": c["function"]["arguments"].to_string()}})
+            })
+            .collect();
+        "tool_calls"
+    } else {
+        "stop"
+    };
+    Ok(Json(
+        json!({"id": "chatcmpl-1", "object": "chat.completion", "model": req["model"],
+        "choices": [{"index": 0, "message": message, "finish_reason": finish}]}),
+    ))
+}
+
+/// What the scripted model says to a request, in the transcript's neutral form.
+fn script(req: &Value) -> Value {
     let last = req["messages"].as_array().unwrap().last().unwrap().clone();
     let tool_call = json!({"role": "assistant", "content": "", "tool_calls": [
         {"function": {"name": "bash", "arguments": {"command": "echo kernel=$(uname -s)"}}}
     ]});
-    let message = match (
+    match (
         req["model"].as_str().unwrap(),
         last["role"].as_str().unwrap(),
     ) {
@@ -55,8 +136,25 @@ async fn fake_chat(AxState(seen): AxState<Seen>, Json(req): Json<Value>) -> Json
             json!({"role": "assistant", "content": format!("The sandbox said: {}", last["content"].as_str().unwrap().trim())})
         }
         other => panic!("unexpected {other:?}"),
-    };
-    Json(json!({"model": req["model"], "message": message, "done": true}))
+    }
+}
+
+/// The model client for the fake server, in either dialect.
+fn model_client(url: &str, api: Api, model: &str, key: Option<&str>) -> Model {
+    Model::new(Settings {
+        api,
+        url: match api {
+            Api::Ollama => url.to_string(),
+            Api::OpenAi => format!("{url}/v1"),
+        },
+        model: model.into(),
+        num_ctx: 8192,
+        timeout: Duration::from_secs(10),
+        api_key: key.map(str::to_string),
+        reasoning_effort: None,
+        ca_pem: None,
+    })
+    .unwrap()
 }
 
 async fn serve(app: axum::Router) -> String {
@@ -91,8 +189,28 @@ async fn world_with(model: &str, max_tool_rounds: usize, idle_timeout: Duration)
     world_full(model, max_tool_rounds, idle_timeout, None).await
 }
 
-/// With `db`, sessions are stored in that SQLite file (durable sessions); otherwise in memory.
 async fn world_full(
+    model: &str,
+    max_tool_rounds: usize,
+    idle_timeout: Duration,
+    db: Option<&std::path::Path>,
+) -> World {
+    world_api(
+        Api::Ollama,
+        Some(KEY),
+        model,
+        max_tool_rounds,
+        idle_timeout,
+        db,
+    )
+    .await
+}
+
+/// With `db`, sessions are stored in that SQLite file (durable sessions); otherwise in memory.
+/// `api` picks the dialect the agent loop speaks to the fake model server, `key` its API key.
+async fn world_api(
+    api: Api,
+    key: Option<&str>,
     model: &str,
     max_tool_rounds: usize,
     idle_timeout: Duration,
@@ -102,6 +220,7 @@ async fn world_full(
     let ollama_url = serve(
         axum::Router::new()
             .route("/api/chat", axum::routing::post(fake_chat))
+            .route("/v1/chat/completions", axum::routing::post(fake_openai))
             .with_state(seen.clone()),
     )
     .await;
@@ -185,9 +304,7 @@ async fn world_full(
     };
     let agent = Agent::new(
         // "none" starts the agent loop without a model, as MODEL=none does (ADR-0033).
-        (model != "none").then(|| {
-            Ollama::new(ollama_url.clone(), model, 8192, Duration::from_secs(10)).unwrap()
-        }),
+        (model != "none").then(|| model_client(&ollama_url, api, model, key)),
         ControlClient::new(control_url.clone(), "loop"),
         Config {
             max_tool_rounds,
@@ -569,15 +686,7 @@ async fn sessions_survive_a_restart_and_continue_with_their_history() {
     // A new agent loop process on the same file: the session is back, closed, with every event.
     let (store, stored) = Store::open(&db).unwrap();
     let restarted = Agent::new(
-        Some(
-            Ollama::new(
-                w.ollama_url.clone(),
-                "scripted",
-                8192,
-                Duration::from_secs(10),
-            )
-            .unwrap(),
-        ),
+        Some(model_client(&w.ollama_url, Api::Ollama, "scripted", None)),
         ControlClient::new(w.control_url.clone(), "loop"),
         Config::default(),
         store,
@@ -952,4 +1061,134 @@ async fn a_folder_is_pushed_into_the_callers_workspace_and_no_one_elses() {
     assert!(format!("{err:#}").contains("404"), "{err:#}");
     let err = bob.push_workspace("proj", bytes).await.unwrap_err();
     assert!(format!("{err:#}").contains("403"), "{err:#}");
+}
+
+/// The OpenAI dialect (ADR-0039): the same turn through a strict `/v1/chat/completions`, with the
+/// key, string arguments, and the result naming the call the model made.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_openai_dialect_runs_the_same_turn() {
+    let w = world_api(
+        Api::OpenAi,
+        Some(KEY),
+        "scripted",
+        12,
+        Duration::from_secs(3600),
+        None,
+    )
+    .await;
+    let session = w.agent.create_session(None).await.unwrap();
+    let events = run_turn(&w, &session.id, "what kernel?").await;
+    let kernel = if cfg!(target_os = "macos") {
+        "Darwin"
+    } else {
+        "Linux"
+    };
+    assert!(
+        events.iter().any(|e| matches!(e, EventKind::ToolResult { content, is_error: false, .. } if content.contains(&format!("kernel={kernel}")))),
+        "{events:?}"
+    );
+    assert!(
+        events.iter().any(|e| matches!(e, EventKind::Assistant { text } if text.contains(&format!("kernel={kernel}")))),
+        "{events:?}"
+    );
+    let seen = w.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    assert!(seen[0].get("think").is_none() && seen[0].get("options").is_none());
+    assert_eq!(seen[0]["tools"].as_array().unwrap().len(), 6);
+    let call = &seen[1]["messages"].as_array().unwrap()[2];
+    assert_eq!(call["tool_calls"][0]["id"], "call_1_0", "{call}");
+    assert_eq!(
+        call["tool_calls"][0]["function"]["arguments"],
+        json!(json!({"command": "echo kernel=$(uname -s)"}).to_string())
+    );
+    let last = seen[1]["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["tool_call_id"], "call_1_0", "{last}");
+    assert!(last.get("tool_name").is_none());
+}
+
+/// A wrong or missing key is the server's 401, shown as the turn's error; nothing runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_openai_dialect_reports_a_refused_key() {
+    for key in [Some("wrong-key"), None] {
+        let w = world_api(
+            Api::OpenAi,
+            key,
+            "scripted",
+            12,
+            Duration::from_secs(3600),
+            None,
+        )
+        .await;
+        let session = w.agent.create_session(None).await.unwrap();
+        let events = run_turn(&w, &session.id, "what kernel?").await;
+        assert!(
+            events.iter().any(|e| matches!(e, EventKind::Error { message } if message.contains("401") && message.contains("invalid api key"))),
+            "{key:?}: {events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, EventKind::ToolUse { .. })),
+            "{events:?}"
+        );
+    }
+}
+
+/// A session stored while the agent loop spoke Ollama's API (tool calls without ids) continues
+/// over the OpenAI dialect: the strict server accepts the history with ids made up for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_from_the_ollama_dialect_continues_over_openai() {
+    let db_dir = tempfile::tempdir().unwrap();
+    let db = db_dir.path().join("sessions.db");
+    let w = world_full("scripted", 12, Duration::from_secs(3600), Some(&db)).await;
+    let session = w.agent.create_session(None).await.unwrap();
+    let first = run_turn(&w, &session.id, "what kernel?").await;
+    assert!(first.iter().any(|e| matches!(e, EventKind::ToolUse { .. })));
+    let before = w.agent.list_sessions().await.unwrap()[0].events;
+    w.store.flush();
+
+    let (store, stored) = Store::open(&db).unwrap();
+    let restarted = Agent::new(
+        Some(model_client(
+            &w.ollama_url,
+            Api::OpenAi,
+            "scripted",
+            Some(KEY),
+        )),
+        ControlClient::new(w.control_url.clone(), "loop"),
+        Config::default(),
+        store,
+        stored,
+    );
+    restarted.delete_orphaned_sessions().await.unwrap();
+    let (_, mut rx) = restarted.subscribe(&session.id, ADA, before).await.unwrap();
+    restarted
+        .send(&session.id, ADA, "just answer".into())
+        .await
+        .unwrap();
+    let mut got = Vec::new();
+    while let Ok(Ok(e)) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await {
+        let idle = matches!(e.kind, EventKind::Status { state: State::Idle });
+        got.push(e.kind);
+        if idle {
+            break;
+        }
+    }
+    assert!(
+        got.iter().any(
+            |e| matches!(e, EventKind::Assistant { text } if text == "I was sent 2 user messages")
+        ),
+        "{got:?}"
+    );
+    let last = w.seen.lock().unwrap().last().cloned().unwrap();
+    let ids: Vec<&str> = last["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["tool_call_id"].as_str())
+        .collect();
+    assert!(
+        !ids.is_empty() && ids.iter().all(|id| id.starts_with("call_")),
+        "{last}"
+    );
 }

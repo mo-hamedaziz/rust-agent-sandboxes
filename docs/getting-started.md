@@ -71,7 +71,7 @@ task ui               # the web UI in your browser (agent-cli ui: a local proxy 
 task access:verify    # who may use the agent loop, isolation, TLS and the Gateway (21 checks)
 task ui:verify        # the web UI in headless Chromium: a live turn, its guards (13 checks; task ui:browser once)
 task mcp:verify       # any MCP client: the Python MCP SDK and the MCP Inspector through agent-cli mcp, with an egress profile and --sync too (18 checks; task mcp:clients once)
-task agent:verify     # the mode, the demo with the real model, cleanup, ingress and egress of the loop (17 checks)
+task agent:verify     # the mode and model API, the demo with the real model, cleanup, ingress and egress of the loop (19 checks)
 task sync:verify      # workspace sync: push and pull through the Gateway, links and paths outside refused, caps, owner only (21 checks)
 task lifecycle:verify # claim expiry, replaced sandbox pods, orphan cleanup and durable sessions across an agent-loop restart (8)
 task egress:control   # negative control: blocked, opened by a temporary policy, blocked again
@@ -139,6 +139,21 @@ task up MODEL=none
 - To switch modes on a running cluster, run `task flux:bootstrap MODEL=none` (or `MODEL=qwen3.5:9b`): Flux restarts the agent loop with the new setting.
 
 The release gate always runs the full mode (`task down && task up`).
+
+## Another model server
+
+The agent loop speaks Ollama's native API by default. With `MODEL_API=openai` it speaks the OpenAI chat-completions API with tools instead, which vLLM, LM Studio, llama.cpp's server, Ollama's own `/v1` and most hosted providers serve ([ADR-0039](decisions/0039-openai-compatible-model-api.md)):
+
+```bash
+task up MODEL_API=openai                         # the same Ollama, through its /v1 endpoint
+task flux:bootstrap MODEL_API=openai MODEL=…  MODEL_URL=http://…/v1   # switch a running cluster
+task flux:bootstrap MODEL_API=ollama             # back to the native API
+```
+
+- **`MODEL_URL`** is the API base up to and including `/v1`; empty means the in-cluster Ollama.
+- **`MODEL_REASONING_EFFORT`** (default `none`, which turns thinking off on Ollama) is sent with `openai` only. Set it empty (`MODEL_REASONING_EFFORT=`) for a server that refuses it.
+- **A key:** `kubectl -n agent-control create secret generic model-api-key --from-literal=api-key=…`, then `kubectl -n agent-control rollout restart deploy/agent-loop`. The startup line shows only `model_api_key="set"`.
+- **The agent loop may reach only Ollama** (`agent-control-egress`). Another server in the cluster or on the internet needs a deliberate egress rule. An `https` server also needs its CA bundle mounted and named in `MODEL_CA_FILE`: the images trust no certificate by default. A hosted provider costs money, and prompts and command output leave the machine ([security](security.md)).
 
 ## Use it from an MCP client
 

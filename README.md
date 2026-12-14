@@ -18,7 +18,7 @@ Its sandbox trust model follows Claude Managed Agents' self-hosted sandboxes, wi
 
 - **One gVisor pod per session**, taken from a pre-warmed pool through the [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) CRDs.
 - **Sandboxes reach the dispatcher and the egress proxy, nothing else**: no direct internet, no model, no Kubernetes API (Cilium). The egress proxy lets a session reach the hosts of its **egress profile** only, with a byte cap and an audit line per connection: `none` by default, or `packages` (PyPI, npm, crates.io, Go) or `git` (GitHub, GitLab), chosen per session ([details](docs/getting-started.md#network-for-a-session)).
-- **A free local model**: `qwen3.5:9b` on Ollama, reachable only from the agent loop. Nothing leaves the machine. Optional: `task up MODEL=none` runs everything for MCP clients only.
+- **A free local model**: `qwen3.5:9b` on Ollama, reachable only from the agent loop. Nothing leaves the machine. Optional: `task up MODEL=none` runs everything for MCP clients only, and `MODEL_API=openai` talks to any OpenAI-compatible server instead (vLLM, LM Studio, llama.cpp, hosted providers).
 - **Rust services**: the agent loop, the dispatcher, the sandbox worker and `agent-cli`.
 - **Any MCP client** can use the sandboxes through `agent-cli mcp`, under the same identity and rules.
 - **Named workspaces** that later sessions continue, **scheduled runs** from a CronJob, and **durable sessions** that survive a restart.

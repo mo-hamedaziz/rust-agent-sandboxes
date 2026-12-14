@@ -21,7 +21,7 @@ use dispatcher::client::{ApiError, ControlClient, CreatedSession, Lifecycle};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, RwLock, broadcast};
 
-use crate::ollama::{Ollama, tools_from_mcp};
+use crate::model::{Model, tools_from_mcp};
 use crate::store::{Store, StoredSession};
 
 pub const SYSTEM_PROMPT: &str = "You are an agent working inside an isolated Linux sandbox (gVisor). \
@@ -187,7 +187,7 @@ fn upstream(e: anyhow::Error) -> AgentError {
 #[derive(Clone)]
 pub struct Agent {
     /// `None` when started without a model (ADR-0033).
-    ollama: Option<Ollama>,
+    model: Option<Model>,
     control: ControlClient,
     config: Config,
     store: Store,
@@ -197,7 +197,7 @@ pub struct Agent {
 impl Agent {
     /// An agent loop with the sessions read back from `store` (all closed).
     pub fn new(
-        ollama: Option<Ollama>,
+        model: Option<Model>,
         control: ControlClient,
         config: Config,
         store: Store,
@@ -234,7 +234,7 @@ impl Agent {
             );
         }
         Self {
-            ollama,
+            model,
             control,
             config,
             store,
@@ -244,7 +244,7 @@ impl Agent {
 
     /// The model turns run with, or `None` when the agent loop has none.
     pub fn model(&self) -> Option<&str> {
-        self.ollama.as_ref().map(|o| o.model.as_str())
+        self.model.as_ref().map(|o| o.model.as_str())
     }
 
     pub async fn create(
@@ -514,7 +514,7 @@ impl Agent {
     /// closed session gets a new sandbox first.
     pub async fn send(&self, id: &str, owner: &str, text: String) -> Result<(), AgentError> {
         // First, so it reveals nothing about whether the session exists.
-        if self.ollama.is_none() {
+        if self.model.is_none() {
             return Err(AgentError::NoModel);
         }
         let session = self.get(id, owner).await?;
@@ -579,10 +579,10 @@ impl Agent {
                 &s.log.lock().await.transcript,
                 self.config.history_budget_chars,
             );
-            let Some(ollama) = &self.ollama else {
+            let Some(model) = &self.model else {
                 return Outcome::Done; // unreachable: `send` refuses turns without a model
             };
-            let reply = match ollama.chat(&transcript, &sandbox.tools).await {
+            let reply = match model.chat(&transcript, &sandbox.tools).await {
                 Ok(reply) => reply,
                 Err(e) => {
                     s.emit(EventKind::Error {
@@ -645,12 +645,16 @@ impl Agent {
                     Err(e) => (format!("tool call failed: {e:#}"), true),
                 };
                 tracing::info!(session = s.id, tool = call.name, is_error, "tool call");
-                s.push_transcript(json!({
+                let mut result = json!({
                     "role": "tool",
                     "tool_name": call.name,
                     "content": for_model(&content, is_error),
-                }))
-                .await;
+                });
+                // The OpenAI dialect needs the call's id on its result (ADR-0039).
+                if let Some(id) = &call.id {
+                    result["tool_call_id"] = json!(id);
+                }
+                s.push_transcript(result).await;
                 s.emit(EventKind::ToolResult {
                     id: call_id,
                     name: call.name,

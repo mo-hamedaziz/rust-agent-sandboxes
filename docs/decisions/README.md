@@ -42,6 +42,7 @@ One file per decision, numbered in order. A record is never rewritten after it i
 | [0036](0036-workspace-sync.md) | Workspace sync: a gzip-compressed tar through the agent loop and the dispatcher, unpacked or packed in a short session; no links, nothing outside the folder, capped | Accepted | 2026-12-09 |
 | [0037](0037-public-repository-fresh-history.md) | Public repository with a fresh history: one commit in a new GitHub repository, the old one kept private as an archive; release binaries without the home folder | Accepted | 2026-12-14 |
 | [0038](0038-linux-and-published-images.md) | Linux hosts, and images published to ghcr.io: the host address as a setting, portable commands, multi-arch images built by a manual workflow, a manual Linux proof | Accepted | 2026-12-14 |
+| [0039](0039-openai-compatible-model-api.md) | OpenAI-compatible model API: `MODEL_API=ollama\|openai`, one transcript form converted per dialect, key from a Secret, hosted providers documented not set up | Accepted | 2026-12-14 |
 
 ## Template
 

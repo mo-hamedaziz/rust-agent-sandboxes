@@ -15,6 +15,7 @@ expect() { [ "$2" = "$1" ] && pass "$3 ($2)" || bad "$3: want $1, got ${2:-nothi
 # skip <n> <what>: checks that need a model turn, left out when the agent loop runs without one.
 skip() { local n=$1; shift; echo "SKIP $* ($n check$([ "$n" = 1 ] || echo s)): needs a model (MODEL=none)"; }
 MODEL=${MODEL:-qwen3.5:9b}
+MODEL_API=${MODEL_API:-ollama}
 image() { scripts/pinned-image.sh "$1"; }
 WORKER_IMAGE=$(image sandbox-worker)
 CLI=rust/target/release/agent-cli
@@ -23,6 +24,11 @@ PROMPT='Run `uname -a`, then `dmesg | head -3`, then `curl -sS -m 5 https://exam
 kubectl -n $C rollout status deploy/agent-loop --timeout=120s >/dev/null && pass "agent-loop: rolled out" || bad "agent-loop: not ready"
 # The mode reached the cluster: Flux substituted MODEL from ConfigMap cluster-settings (ADR-0033).
 expect "$MODEL" "$(kubectl -n $C get deploy agent-loop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="MODEL")].value}')" "mode: the agent loop runs with MODEL=$MODEL"
+# The API reached the cluster too, and the running process uses it (ADR-0039).
+expect "$MODEL_API" "$(kubectl -n $C get deploy agent-loop -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="MODEL_API")].value}')" "mode: the agent loop is set to MODEL_API=$MODEL_API"
+started=$(kubectl -n $C logs deploy/agent-loop 2>/dev/null | grep -m1 'agent loop listening')
+[[ "$started" == *"model_api=$MODEL_API"* ]] && pass "mode: the running agent loop speaks $MODEL_API ($(grep -o 'model_url=[^ ]*' <<<"$started"))" \
+  || bad "mode: the agent loop's startup line does not say model_api=$MODEL_API: ${started:-no line}"
 
 if [ "$MODEL" = none ]; then
   skip 7 "demo and cleanup: a turn of the model in a sandbox"

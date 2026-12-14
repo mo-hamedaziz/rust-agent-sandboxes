@@ -27,10 +27,17 @@ vars:
   # Local model served by Ollama on the host (chosen in step 2, docs/steps/02-model.md).
   # `none` runs everything without a model (ADR-0033): `task up MODEL=none`.
   MODEL: qwen3.5:9b
+  # How the agent loop talks to the model server (ADR-0039): `ollama` (native API, the default) or
+  # `openai` (/chat/completions; with an empty MODEL_URL, Ollama's own /v1). MODEL_REASONING_EFFORT
+  # is sent with `openai` only: `none` turns thinking off on Ollama; empty sends none.
+  MODEL_API: ollama
+  MODEL_URL: ""
+  MODEL_REASONING_EFFORT: none
 
 # The check scripts read MODEL to leave out the checks that need a model turn.
 env:
   MODEL: "{{.MODEL}}"
+  MODEL_API: "{{.MODEL_API}}"
 
 tasks:
   default:
@@ -245,9 +252,12 @@ tasks:
       - |
         set -euo pipefail
         host=$(scripts/host-address.sh)
+        case "{{.MODEL_API}}" in ollama|openai) ;; *) echo "ERROR: MODEL_API must be ollama or openai"; exit 1 ;; esac
         kubectl -n flux-system create configmap cluster-settings --from-literal=MODEL={{.MODEL}} \
-          --from-literal=HOST_ADDRESS="$host" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-        echo "Settings: MODEL={{.MODEL}} HOST_ADDRESS=$host"
+          --from-literal=HOST_ADDRESS="$host" --from-literal=MODEL_API={{.MODEL_API}} \
+          --from-literal=MODEL_URL={{shellQuote .MODEL_URL}} --from-literal=MODEL_REASONING_EFFORT={{shellQuote .MODEL_REASONING_EFFORT}} \
+          --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+        echo "Settings: MODEL={{.MODEL}} MODEL_API={{.MODEL_API}} HOST_ADDRESS=$host"
       - kubectl apply -f kubernetes/flux/
       # Flux does not watch the ConfigMap: ask for a reconcile, so a changed MODEL applies now.
       - kubectl -n flux-system annotate kustomization apps reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite >/dev/null

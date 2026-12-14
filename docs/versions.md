@@ -168,6 +168,13 @@ The Ollama registry tag `qwen3.5:9b` can move. To check the local copy against t
 | `actions/setup-node` | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`; Node.js 24 | `.github/workflows/linux-proof.yml` | The MCP Inspector runs through `npx` |
 | `actions/upload-artifact` | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `.github/workflows/linux-proof.yml` | Keeps the checks' log |
 
+## OpenAI-compatible model API (step 15)
+
+| Component | Version | Pinned in | Reason |
+|---|---|---|---|
+| Model API | `MODEL_API=ollama` (default) or `openai`; `MODEL_REASONING_EFFORT=none` by default | `Taskfile.yml`, `kubernetes/apps/agent-control/agent-loop.yaml` | No new crate: the OpenAI dialect uses the existing `reqwest` and `serde_json` ([ADR-0039](decisions/0039-openai-compatible-model-api.md)) |
+| Workspace version (v0.10.0) | 0.10.0 | `rust/Cargo.toml` | All five images rebuilt and published |
+
 ## Later steps
 
 | Component | Version | Pinned in | Reason |

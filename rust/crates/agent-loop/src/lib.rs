@@ -3,6 +3,6 @@
 
 pub mod agent;
 pub mod api;
-pub mod ollama;
+pub mod model;
 pub mod store;
 pub mod ui;

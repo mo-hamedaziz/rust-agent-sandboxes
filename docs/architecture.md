@@ -83,7 +83,7 @@ All built: the sandbox side (step 3), the dispatcher (step 4), the agent loop an
 
 - One agent session = one dispatcher session = one gVisor sandbox.
 - A user message starts a turn:
-  1. Send the transcript plus the MCP tools (converted to Ollama's function format) to `/api/chat`, with thinking off.
+  1. Send the transcript plus the MCP tools (in the OpenAI function format) to the model: Ollama's `/api/chat` with thinking off, or with `MODEL_API=openai` an OpenAI-style `/chat/completions` ([ADR-0039](decisions/0039-openai-compatible-model-api.md)). The transcript has one form; the `openai` dialect converts it on each call (string arguments, call ids).
   2. Run each requested tool through the dispatcher's MCP endpoint, on a new connection per round so the rotating token is re-read.
   3. Add each result as a `tool` message, capped at 8000 characters for the model.
   4. Repeat until the model answers without tool calls, or `MAX_TOOL_ROUNDS` (12) is reached.

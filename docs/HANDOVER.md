@@ -1,12 +1,13 @@
 # Handover
 
 - **Date:** 2026-12-14
-- **Last commit:** see `git log -1`; it carries this handover (step 14, v0.9.0).
-- **Latest release:** `v0.9.0` (step 14, Linux support and published images).
+- **Last commit:** see `git log -1`; it carries this handover (step 15, workspace version 0.10.0).
+- **Latest release:** `v0.9.0`. **`v0.10.0` (step 15, OpenAI-compatible model API) is in progress:** code, tests, docs and the cluster proof through Ollama's `/v1` are done; the release steps remain (Next steps).
 - **Read this first, then [`CLAUDE.md`](../CLAUDE.md)** for the standing rules.
 
 ## Current state
 
+- **Step 15, OpenAI-compatible model API** ([step log](steps/15-openai-compatible-model-api.md), [ADR-0039](decisions/0039-openai-compatible-model-api.md)): `MODEL_API=ollama|openai`, `MODEL_URL`, `MODEL_API_KEY` (Secret `model-api-key`), `MODEL_REASONING_EFFORT` (default `none`), `MODEL_CA_FILE`; module `model` in the agent loop; 94 Rust tests; `agent:verify` 19 checks (full mode 255). Proven in the cluster with `qwen3.5:9b` through Ollama's `/v1`. Hosted providers are documented, not set up (egress rule, CA bundle, key).
 - **Step 14, Linux support and published images** ([step log](steps/14-linux-and-published-images.md), [ADR-0038](decisions/0038-linux-and-published-images.md)):
   - `HOST_ADDRESS` in `cluster-settings` (`scripts/host-address.sh`): Colima `192.168.5.2`, Linux the `kind` network's gateway; the loopback guard's port-53 exception is needed on both;
   - portable tasks and checks; `task check` needs Colima on macOS only;
@@ -32,7 +33,13 @@
 
 ## Next steps
 
-- **Step 15, OpenAI-compatible model API (v0.10.0)** is next, when the owner says go. A release now also needs: images published and pinned (`publish-images.yml`, `task images:pin-published`), `linux-proof.yml`, and the tag workflow after the release ([releasing](releasing.md)).
+- **Finish v0.10.0:**
+  1. `gh workflow run publish-images.yml -f ref=$(git rev-parse HEAD)`; `task images:pin-published SHA=<short>`; commit, push;
+  2. `gh workflow run linux-proof.yml -f ref=<full SHA of the pin commit>`;
+  3. `task down && task up` (the gate, `MODEL_API=ollama`), and `task flux:bootstrap MODEL_API=openai` + `task agent:verify MODEL_API=openai` with the published images;
+  4. changelog `[Unreleased]` → `[0.10.0]`, release notes, releasing table, README status, handover; commit, push, `task push:platform push:apps`;
+  5. `task agent:cli --force`, `task release:artifacts VERSION=v0.10.0`, tag, `gh release create`, `gh workflow run publish-images.yml -f ref=v0.10.0 -f version=v0.10.0`.
+- **After it:** no planned step remains; the later improvements in [docs/roadmap.md](roadmap.md) are candidates for the owner to pick.
 - Each step: its own ADR, step log, new checks shown able to fail (and SKIP lines for what needs a model), full `task down && task up` gate, release.
 - **Later improvements** ([docs/roadmap.md](roadmap.md)): a larger model; reach beyond the host; reliability; a Claude model backend, opt-in; kagent and Agent Substrate (ADR-0030); CI; read-only package mirrors; egress profiles per person; possibly a ghcr.io pull-through cache.
 

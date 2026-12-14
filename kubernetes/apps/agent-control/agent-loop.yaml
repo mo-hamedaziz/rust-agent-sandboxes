@@ -42,6 +42,16 @@ spec:
             # from MODEL in Taskfile.yml; `none` runs without a model (ADR-0033).
             - {name: MODEL, value: "${MODEL:=qwen3.5:9b}"}
             - {name: OLLAMA_URL, value: "http://ollama.agent-control.svc.cluster.local:11434"}
+            # The model server's API (ADR-0039): `ollama` (native) or `openai` (/chat/completions).
+            # An empty MODEL_URL means OLLAMA_URL (with /v1 for openai). Any other server must be
+            # reachable under agent-control-egress, which allows only Ollama: a deliberate change.
+            - {name: MODEL_API, value: "${MODEL_API:=ollama}"}
+            - {name: MODEL_URL, value: "${MODEL_URL:=}"}
+            - {name: MODEL_REASONING_EFFORT, value: "${MODEL_REASONING_EFFORT:=}"}
+            # openai only: the key, from Secret model-api-key if it exists (never in git).
+            - name: MODEL_API_KEY
+              valueFrom:
+                secretKeyRef: {name: model-api-key, key: api-key, optional: true}
             - {name: DISPATCHER_URL, value: "https://dispatcher.agent-sandboxes.svc.cluster.local:8081"}
             - {name: DISPATCHER_CA_FILE, value: /etc/in-cluster-ca/ca.crt}
             - {name: MAX_TOOL_ROUNDS, value: "12"}

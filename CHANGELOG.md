@@ -4,6 +4,19 @@ All notable changes to this project are recorded here, newest first. The format 
 
 ## [Unreleased]
 
+Roadmap step 15, **OpenAI-compatible model API** ([step 15](docs/steps/15-openai-compatible-model-api.md), [ADR-0039](docs/decisions/0039-openai-compatible-model-api.md)).
+
+### Added
+- **`MODEL_API=ollama|openai`** for the agent loop: `openai` speaks `POST {MODEL_URL}/chat/completions` with tools, as vLLM, LM Studio, llama.cpp's server, Ollama's `/v1` and most hosted providers do. `ollama` (native `/api/chat`) stays the default.
+- Settings `MODEL_URL` (empty: the in-cluster Ollama, with `/v1` for `openai`), `MODEL_API_KEY` (from an optional Secret `model-api-key`; never logged), `MODEL_REASONING_EFFORT` (`openai` only; `none` by default from the Taskfile, which turns thinking off on Ollama), `MODEL_CA_FILE` (CA bundle for an `https` server).
+- `task up MODEL_API=openai [MODEL_URL=…] [MODEL_REASONING_EFFORT=…]`, through `cluster-settings`.
+- **Checks:** `agent:verify` checks the API in the Deployment and in the running agent loop's startup line (19 checks, was 17).
+- 8 Rust tests (94 in total): the dialect conversion (ids made up for stored sessions, string arguments, the key kept out of `Debug`), and a strict fake `/v1/chat/completions` end to end: a turn, a refused key, a session stored under the native dialect continuing over `openai`.
+
+### Changed
+- The agent loop's `ollama` module is now `model`; the transcript keeps the model's tool-call ids (`tool_call_id` on results).
+- The startup line names `model_api`, `model_url` and whether a key is set.
+
 ## [0.9.0] - 2026-12-14
 
 Roadmap step 14, **Linux support and published images** ([step 14](docs/steps/14-linux-and-published-images.md), [ADR-0038](docs/decisions/0038-linux-and-published-images.md)), and the first release of the public repository ([ADR-0037](docs/decisions/0037-public-repository-fresh-history.md)). Release gate: `task down && task up` from scratch on macOS arm64 with the published images, **253 checks, 0 failures**; Linux x86_64 (`linux-proof.yml`): **256 checks, 202 passed, 0 failed, 54 skipped** without a model, then `task model:probe` with `qwen3:0.6b`; 86 Rust tests.
