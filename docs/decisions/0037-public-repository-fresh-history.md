@@ -28,3 +28,5 @@ A second finding: the released `agent-cli` binaries contain the builder's home f
 - Commit hashes named in step logs and handovers refer to the old history (kept in the archive repository).
 - `release:binary` was shown able to fail: it refused the v0.8.0 binary built before the change, and accepted the rebuilt one.
 - Container images are built inside Docker, away from the home folder; step 14, which publishes them, checks them the same way.
+
+*Note, 2026-12-14:* the owner chose to keep `rust-agent-sandboxes-archive` rather than delete it; it is archived on GitHub (read-only) and stays private.

@@ -14,9 +14,10 @@
   - `linux-proof.yml` (run by hand): `task up MODEL=none` on x86_64 then `model:probe` with `qwen3:0.6b`;
   - Linux `agent-cli` (x86_64, aarch64, static) from the published image in `task release:binary`.
 - **Proven for v0.9.0:** Linux x86_64 (`linux-proof.yml`) 256 checks, 202 passed, 0 failed, 54 skipped, plus `model:probe` with `qwen3:0.6b`; macOS gate 253/253, both with the 0.9.0 images from ghcr.io.
-- **The repository is public, with a fresh history** ([ADR-0037](decisions/0037-public-repository-fresh-history.md)); the old one is private as `rust-agent-sandboxes-archive`; a full git bundle is on the owner's machine outside the repository.
+- **The repository is public, with a fresh history** ([ADR-0037](decisions/0037-public-repository-fresh-history.md)); the old one is `rust-agent-sandboxes-archive`, private and archived (read-only) on GitHub, kept by the owner's choice; a full git bundle is on the owner's machine outside the repository.
 - **Checks:** full mode **253** on macOS; Linux model-free **256** (202 passed, 54 skipped). Rust has **86 tests**.
-- **Runtime:** the cluster is up after the gate, and Ollama is running (`brew services`); `task down` and `brew services stop ollama` to free the memory. Colima keeps running: the owner's other containers use it.
+- **Runtime:** the cluster is up and Ollama is running (`brew services`), kept running by the owner's choice; `task down` and `brew services stop ollama` free the memory.
+- **Local clone cleaned (2026-12-14):** the old history's objects were purged from `.git` (reflog expired, `git gc --prune=now`), and `cargo clean` freed the Rust build cache; `agent-cli` was rebuilt. Colima keeps running: the owner's other containers use it.
 - **Owner decisions still standing:**
   - no CI on push; the two workflows are run by hand only (ADR-0038, owner's choice 2026-12-14);
   - Linux with a model: the path is proven with a tiny model, the full agent checks with a model stay macOS-proven;
@@ -27,7 +28,7 @@
 
 ## Open questions for the owner
 
-- **Deleting the archive repository** `rust-agent-sandboxes-archive` once the owner no longer wants it on GitHub (it is private; nothing depends on it).
+- None.
 
 ## Next steps
 
