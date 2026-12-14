@@ -1,0 +1,10 @@
+# agent-control: the only zone that talks to the model. It never runs model-written commands.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-control
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    # Receives ConfigMap in-cluster-ca (the CA bundle) from trust-manager (ADR-0023).
+    agents.rust-agent-sandboxes/trust: in-cluster-ca

@@ -1,0 +1,119 @@
+# One sandbox = one gVisor pod with two containers (ADR-0012):
+#   relay     holds the pod's identity tokens, long-polls the dispatcher, forwards tool calls, and
+#             offers commands an HTTP proxy on 127.0.0.1:3128 that adds the pod's egress token and
+#             goes to the egress proxy (ADR-0034), the sandbox's only way out
+#   executor  runs the tools in /workspace; mounts no token, so model-written commands cannot read it
+# They talk over the pod's loopback (127.0.0.1:7070, :3128); nothing outside the pod can reach it.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: sandbox
+  namespace: agent-sandboxes
+spec:
+  # Claims may not inject env vars into sandboxes. They may carry volume claim templates: the
+  # dispatcher uses that for named workspaces, replacing the `workspace` emptyDir with the
+  # workspace's PVC (ADR-0021). Only the dispatcher can create claims (RBAC).
+  envVarsInjectionPolicy: Disallowed
+  volumeClaimTemplatesPolicy: Allowed
+  # Network policy is ours (network-policy.yaml), not the controller's.
+  networkPolicyManagement: Unmanaged
+  podTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sandbox
+        app.kubernetes.io/part-of: rust-agent-sandboxes
+    spec:
+      runtimeClassName: gvisor
+      serviceAccountName: sandbox
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      # The dispatcher's name has 4 dots: resolve it as-is first, so the search-domain variants
+      # (refused by the DNS policy) are never tried.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        # Relay identity; the executor overrides both with 1001. fsGroup lets the relay read its token.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: executor
+          image: sandbox-worker
+          args: ["executor"]
+          workingDir: /workspace
+          env:
+            # Commands may run at most 256 processes at a time (RLIMIT_NPROC, enforced by gVisor):
+            # a fork bomb fails instead of OOM-killing the sandbox. After each command, every
+            # leftover process of uid 1001 is killed so escapees cannot hold the slots.
+            - {name: MAX_PROCS, value: "256"}
+            - {name: SWEEP_USER_PROCESSES, value: "true"}
+            # Commands get http(s)_proxy pointing at the relay's forwarder (ADR-0034).
+            - {name: EGRESS_PROXY, value: "http://127.0.0.1:3128"}
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "100m", memory: "128Mi"}
+            limits: {cpu: "1", memory: "512Mi"}
+          volumeMounts:
+            - {name: workspace, mountPath: /workspace}
+            - {name: tmp, mountPath: /tmp}
+        - name: relay
+          image: sandbox-worker
+          args: ["relay"]
+          env:
+            - name: DISPATCHER_URL
+              value: https://dispatcher.agent-sandboxes.svc.cluster.local:8080
+            # Trusted alone: the relay accepts only certificates from the in-cluster CA (ADR-0023).
+            - name: DISPATCHER_CA_FILE
+              value: /etc/in-cluster-ca/ca.crt
+            # The egress forwarder (ADR-0034); its token is for the egress proxy only.
+            - name: EGRESS_PROXY_URL
+              value: https://egress-proxy.agent-egress.svc.cluster.local:3128
+          securityContext:
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "10m", memory: "16Mi"}
+            limits: {cpu: "100m", memory: "64Mi"}
+          volumeMounts:
+            - {name: dispatcher-token, mountPath: /var/run/secrets/agent-dispatcher, readOnly: true}
+            - {name: egress-token, mountPath: /var/run/secrets/agent-egress, readOnly: true}
+            - {name: in-cluster-ca, mountPath: /etc/in-cluster-ca, readOnly: true}
+      volumes:
+        - name: workspace
+          emptyDir: {sizeLimit: 1Gi}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+        - name: in-cluster-ca
+          configMap:
+            name: in-cluster-ca
+        - name: dispatcher-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: agent-dispatcher
+                  expirationSeconds: 600
+                  path: token
+        # A second identity for the egress proxy, with its own audience: the egress proxy faces the
+        # internet, so it never holds a token the dispatcher would accept.
+        - name: egress-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: agent-egress
+                  expirationSeconds: 600
+                  path: token

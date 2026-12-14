@@ -1,0 +1,11 @@
+# agent-egress: the egress proxy (ADR-0034), the sandboxes' only way out. Its own namespace: it is the
+# one component that talks to the internet, so its trust zone and policies stand apart.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-egress
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    # Receives ConfigMap in-cluster-ca (the CA bundle) from trust-manager (ADR-0023).
+    agents.rust-agent-sandboxes/trust: in-cluster-ca

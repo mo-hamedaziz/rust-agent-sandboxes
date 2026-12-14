@@ -1,0 +1,27 @@
+# gVisor release tarball and unpacked binaries (downloaded by task gvisor:install)
+.gvisor/
+
+# org, workspace, environment and agent IDs written by `ant apply`, per account
+anthropic/claude-lock.json
+
+# Rust build output
+target/
+
+# Flux artifact build output
+.artifacts/
+
+# secrets must never be committed
+*.key
+*.pem
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+.task/
+dist/
+# Demo recording intermediates (task demo:record)
+docs/demo/.build/
+.checks.log

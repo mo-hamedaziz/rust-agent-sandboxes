@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 832 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="overview-dark-title overview-dark-desc" id="overview-dark-root">
+<title id="overview-dark-title">Runtime and trust zones</title>
+<desc id="overview-dark-desc">Architecture of rust-agent-sandboxes: the CLI (and its web UI proxy) and Ollama on the host, reaching the agent loop through a loopback Gateway, the agent loop and scheduled runs in agent-control, the dispatcher (TLS) and a gVisor sandbox in agent-sandboxes, and the sandbox's two allowed paths: a long-poll to the dispatcher, and the egress proxy in agent-egress, which lets a session reach allow-listed hosts only (none by default); direct internet egress is blocked.</desc>
+<defs>
+      <style>#overview-dark-root { font-family: 'Geist', system-ui, sans-serif; color: #f5f5f5; }
+      #overview-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#overview-dark-root .diagram-container { overflow-x: visible; }
+}</style>
+<marker id="overview-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="overview-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="overview-dark-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<!-- zones -->
+<rect x="16" y="40" width="176" height="376" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="28" y="44" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="46" y="53" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">HOST</text>
+<rect x="224" y="40" width="176" height="376" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="236" y="44" width="100" height="12" rx="2" fill="#2d3142"/>
+<text x="286" y="53" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">NS AGENT-CONTROL</text>
+<rect x="432" y="40" width="208" height="376" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="444" y="44" width="108" height="12" rx="2" fill="#2d3142"/>
+<text x="498" y="53" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">NS AGENT-SANDBOXES</text>
+<rect x="432" y="440" width="208" height="120" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="444" y="444" width="92" height="12" rx="2" fill="#2d3142"/>
+<text x="490" y="453" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">NS AGENT-EGRESS</text>
+<!-- arrows (before boxes) -->
+<path d="M104,152 V224 Q104,232 112,232 H240" fill="none" stroke="#739fdf" stroke-width="1.2" marker-end="url(#overview-dark-arrow-link)"/>
+<path d="M312,152 V200" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#overview-dark-arrow)"/>
+<path d="M288,264 V336 Q288,344 280,344 H176" fill="none" stroke="#739fdf" stroke-width="1.2" marker-end="url(#overview-dark-arrow-link)"/>
+<path d="M384,232 H464" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#overview-dark-arrow)"/>
+<path d="M536,312 V264" fill="none" stroke="#f08a59" stroke-width="1.4" marker-end="url(#overview-dark-arrow-accent)"/>
+<path d="M608,224 H736 Q744,224 744,216 V152" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#overview-dark-arrow)"/>
+<path d="M536,376 V464" fill="none" stroke="#f08a59" stroke-width="1.4" marker-end="url(#overview-dark-arrow-accent)"/>
+<path d="M608,496 H672" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#overview-dark-arrow)"/>
+<path d="M608,344 H700" fill="none" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3"/>
+<line x1="704" y1="336" x2="704" y2="352" stroke="#f5f5f5" stroke-width="2"/>
+<!-- arrow labels -->
+<rect x="134" y="212" width="84" height="12" rx="2" fill="#2d3142"/>
+<text x="176" y="221" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GATEWAY :8443</text>
+<rect x="320" y="170" width="48" height="12" rx="2" fill="#2d3142"/>
+<text x="344" y="179" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROMPT</text>
+<rect x="188" y="324" width="80" height="12" rx="2" fill="#2d3142"/>
+<text x="228" y="333" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CHAT + TOOLS</text>
+<rect x="392" y="212" width="64" height="12" rx="2" fill="#2d3142"/>
+<text x="424" y="221" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TLS :8081</text>
+<rect x="544" y="282" width="92" height="12" rx="2" fill="#2d3142"/>
+<text x="590" y="291" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">POLL TLS :8080</text>
+<rect x="630" y="204" width="84" height="12" rx="2" fill="#2d3142"/>
+<text x="672" y="213" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">AUTH + CLAIMS</text>
+<rect x="544" y="414" width="96" height="12" rx="2" fill="#2d3142"/>
+<text x="592" y="423" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PROXY TLS :3128</text>
+<rect x="614" y="504" width="52" height="12" rx="2" fill="#2d3142"/>
+<text x="640" y="513" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ALLOWED</text>
+<rect x="656" y="352" width="96" height="12" rx="2" fill="#2d3142"/>
+<text x="704" y="361" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DIRECT: BLOCKED</text>
+<!-- nodes -->
+<rect x="32" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="32" y="88" width="144" height="64" rx="6" fill="#bfc0c0" stroke="#949eb2" stroke-width="1" fill-opacity="0.1"/>
+<rect x="40" y="94" width="24" height="12" rx="2" fill="none" stroke="#949eb2" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="52" y="103" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+<text x="104" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">agent-cli</text>
+<text x="104" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">terminal · UI · MCP</text>
+<rect x="32" y="312" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="32" y="312" width="144" height="64" rx="6" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.3"/>
+<rect x="40" y="318" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.22"/>
+<text x="52" y="327" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+<text x="104" y="348" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Ollama</text>
+<text x="104" y="364" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">qwen3.5:9b · loopback</text>
+<rect x="240" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="240" y="88" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="248" y="94" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="260" y="103" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">JOB</text>
+<text x="312" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Scheduled run</text>
+<text x="312" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">CronJob · agent-cli</text>
+<rect x="240" y="200" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="240" y="200" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="248" y="206" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="260" y="215" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+<text x="312" y="236" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">agent-loop</text>
+<text x="312" y="252" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Rust · turns + SSE</text>
+<rect x="464" y="200" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="464" y="200" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="472" y="206" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="484" y="215" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+<text x="536" y="236" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">dispatcher</text>
+<text x="536" y="252" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Rust · MCP · https</text>
+<rect x="464" y="312" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="464" y="312" width="144" height="64" rx="6" fill="#f08a59" stroke="#f08a59" stroke-width="1" fill-opacity="0.10"/>
+<rect x="472" y="318" width="24" height="12" rx="2" fill="none" stroke="#f08a59" stroke-width="0.8" stroke-opacity="0.5"/>
+<text x="484" y="327" fill="#f08a59" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">POD</text>
+<text x="536" y="348" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Sandbox pod</text>
+<text x="536" y="364" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">gVisor · relay+exec</text>
+<rect x="672" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="672" y="88" width="144" height="64" rx="6" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.3"/>
+<rect x="680" y="94" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.22"/>
+<text x="692" y="103" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+<text x="744" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Kubernetes API</text>
+<text x="744" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">TokenReview · claims</text>
+<rect x="464" y="464" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="464" y="464" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="472" y="470" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="484" y="479" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+<text x="536" y="500" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">egress-proxy</text>
+<text x="536" y="516" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">allow-list · cap · audit</text>
+<rect x="672" y="464" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="672" y="464" width="144" height="64" rx="6" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.3"/>
+<rect x="680" y="470" width="24" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.22"/>
+<text x="692" y="479" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">NET</text>
+<text x="744" y="500" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Internet</text>
+<text x="744" y="516" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">allow-listed hosts only</text>
+<line x1="24" y1="580" x2="808" y2="580" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.1"/>
+<text x="24" y="596" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="24" y="604" width="14" height="10" rx="2" fill="#f08a59" stroke="#f08a59" stroke-width="1" fill-opacity="0.10"/>
+<text x="44" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">gVisor sandbox</text>
+<rect x="140" y="604" width="14" height="10" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="160" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Rust service</text>
+<rect x="248" y="604" width="14" height="10" rx="2" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.3"/>
+<text x="268" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">External</text>
+<rect x="336" y="604" width="14" height="10" rx="2" fill="#bfc0c0" stroke="#949eb2" stroke-width="1" fill-opacity="0.1"/>
+<text x="356" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">You</text>
+<line x1="396" y1="609" x2="424" y2="609" stroke="#739fdf" stroke-width="1.2" marker-end="url(#overview-dark-arrow-link)"/>
+<text x="432" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">To or from the host</text>
+<line x1="556" y1="609" x2="584" y2="609" stroke="#f08a59" stroke-width="1.4" marker-end="url(#overview-dark-arrow-accent)"/>
+<text x="592" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Sandbox egress</text>
+<line x1="688" y1="609" x2="708" y2="609" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3"/>
+<line x1="712" y1="601" x2="712" y2="617" stroke="#f5f5f5" stroke-width="2"/>
+<text x="720" y="612" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Blocked</text>
+</svg>

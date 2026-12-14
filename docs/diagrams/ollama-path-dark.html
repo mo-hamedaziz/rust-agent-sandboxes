@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How pods reach the model</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: #2d3142; color: #f5f5f5; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: #bfc0c0; margin-bottom: 0.5rem; }
+    h1 { font-family: 'Instrument Serif', 'Noto Serif', serif; font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.15; color: #f5f5f5; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · rust-agent-sandboxes</p>
+    <h1>How pods reach the model</h1>
+    <div class="diagram-container">
+<svg viewBox="0 0 960 448" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ollama-path-dark-title ollama-path-dark-desc">
+<title id="ollama-path-dark-title">How pods reach the model</title>
+<desc id="ollama-path-dark-desc">Path from the agent loop to Ollama: a selectorless Service resolves to the Colima gateway, which forwards to Ollama on the host's loopback; pods outside agent-control are blocked at the cluster boundary.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<!-- zones -->
+<rect x="24" y="56" width="432" height="280" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<rect x="36" y="60" width="76" height="12" rx="2" fill="#2d3142"/>
+<text x="74" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">KIND CLUSTER</text>
+<rect x="504" y="56" width="208" height="280" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<rect x="516" y="60" width="60" height="12" rx="2" fill="#2d3142"/>
+<text x="546" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">COLIMA VM</text>
+<rect x="744" y="56" width="192" height="280" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<rect x="756" y="60" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="774" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">HOST</text>
+<!-- arrows (before boxes) -->
+<path d="M184,136 H280" fill="none" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M440,136 H536" fill="none" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M680,136 H776" fill="none" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<path d="M184,264 H452" fill="none" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3"/>
+<line x1="456" y1="256" x2="456" y2="272" stroke="#f5f5f5" stroke-width="2"/>
+<!-- arrow labels -->
+<rect x="196" y="116" width="72" height="12" rx="2" fill="#2d3142"/>
+<text x="232" y="125" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HTTP :11434</text>
+<rect x="446" y="116" width="84" height="12" rx="2" fill="#2d3142"/>
+<text x="488" y="125" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ENDPOINTSLICE</text>
+<rect x="688" y="116" width="80" height="12" rx="2" fill="#2d3142"/>
+<text x="728" y="125" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">TO 127.0.0.1</text>
+<rect x="294" y="272" width="52" height="12" rx="2" fill="#2d3142"/>
+<text x="320" y="281" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BLOCKED</text>
+<!-- nodes -->
+<rect x="40" y="104" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="40" y="104" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="48" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.4)" stroke-width="0.8"/>
+<text x="60" y="119" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">POD</text>
+<text x="112" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">agent-loop</text>
+<text x="112" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ns agent-control</text>
+<rect x="280" y="104" width="160" height="64" rx="6" fill="#2d3142"/>
+<rect x="280" y="104" width="160" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="288" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.4)" stroke-width="0.8"/>
+<text x="300" y="119" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+<text x="360" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Service ollama</text>
+<text x="360" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">→ 192.168.5.2:11434</text>
+<rect x="536" y="104" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="536" y="104" width="144" height="64" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.3)" stroke-width="1"/>
+<rect x="544" y="110" width="20" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+<text x="554" y="119" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GW</text>
+<text x="608" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Colima gateway</text>
+<text x="608" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">192.168.5.2</text>
+<rect x="776" y="104" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="776" y="104" width="144" height="64" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<rect x="784" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(240,138,89,0.5)" stroke-width="0.8"/>
+<text x="796" y="119" fill="#f08a59" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+<text x="848" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Ollama</text>
+<text x="848" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">127.0.0.1:11434</text>
+<rect x="40" y="232" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="40" y="232" width="144" height="64" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.3)" stroke-width="1"/>
+<rect x="48" y="238" width="24" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+<text x="60" y="247" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">POD</text>
+<text x="112" y="268" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Any other pod</text>
+<text x="112" y="284" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">other namespaces</text>
+<text x="504" y="364" fill="#f5f5f5" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">port 53 stays open: it is the nodes' DNS</text>
+<path d="M 608 348 V 172" fill="none" stroke="rgba(245,245,245,0.4)" stroke-width="1" stroke-dasharray="4,3"/>
+<circle cx="608" cy="170" r="2" fill="#f5f5f5"/>
+<line x1="24" y1="384" x2="936" y2="384" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<text x="24" y="400" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="24" y="408" width="14" height="10" rx="2" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<text x="44" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">The model</text>
+<rect x="116" y="408" width="14" height="10" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="136" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Workload or Service</text>
+<rect x="260" y="408" width="14" height="10" rx="2" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.3)" stroke-width="1"/>
+<text x="280" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Infrastructure</text>
+<line x1="376" y1="413" x2="404" y2="413" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<text x="412" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Allowed HTTP path</text>
+<line x1="524" y1="413" x2="552" y2="413" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<text x="560" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Into the host</text>
+<line x1="652" y1="413" x2="672" y2="413" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3"/>
+<line x1="676" y1="405" x2="676" y2="421" stroke="#f5f5f5" stroke-width="2"/>
+<text x="684" y="416" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Blocked (deny-host-loopback)</text>
+</svg>
+    </div>
+  </div>
+</body>
+</html>

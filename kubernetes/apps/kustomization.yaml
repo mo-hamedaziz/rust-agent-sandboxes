@@ -1,0 +1,44 @@
+# Apps layer, reconciled by the Flux Kustomization `apps` (depends on `platform`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - host-loopback-guard.yaml
+  - pki.yaml
+  - agent-control/namespace.yaml
+  - agent-control/ollama.yaml
+  - agent-control/network-policy.yaml
+  - agent-control/serviceaccount.yaml
+  - agent-users.yaml
+  - agent-control/agent-loop.yaml
+  - agent-control/scheduled-runs.yaml
+  - agent-control/gateway.yaml
+  - agent-sandboxes/namespace.yaml
+  - agent-sandboxes/serviceaccount.yaml
+  - agent-sandboxes/network-policy.yaml
+  - agent-sandboxes/sandbox-template.yaml
+  - agent-sandboxes/warm-pool.yaml
+  - agent-sandboxes/egress-profiles.yaml
+  - agent-sandboxes/dispatcher.yaml
+  - agent-sandboxes/quota.yaml
+  - agent-egress/namespace.yaml
+  - agent-egress/network-policy.yaml
+  - agent-egress/egress-proxy.yaml
+configurations:
+  - kustomize/images.yaml
+# Image digests are written by `task image:sandbox-worker` (build, push, pin).
+images:
+  - name: sandbox-worker
+    newName: localhost:5001/rust-agent-sandboxes/sandbox-worker
+    digest: sha256:12febe47624a55a689c10cb61812daf63e4605441a65b4f38e376cef3f38073c
+  - name: dispatcher
+    newName: localhost:5001/rust-agent-sandboxes/dispatcher
+    digest: sha256:6ed15fa788a8e1da5d6dcb53a5734fcfa3aaf3ea4be8acabdcd52b80ea83acbc
+  - name: agent-loop
+    newName: localhost:5001/rust-agent-sandboxes/agent-loop
+    digest: sha256:b372d0d6b903b562a4bfd42293dbb31a6b5cec586f08c7d39ca4df7ea70ff1f6
+  - name: agent-cli
+    newName: localhost:5001/rust-agent-sandboxes/agent-cli
+    digest: sha256:1136e2ae0d767e0b5de436eecc5eafca11bddbb281ab3233710a5776eb8cddd7
+  - name: egress-proxy
+    newName: localhost:5001/rust-agent-sandboxes/egress-proxy
+    digest: sha256:9f9d5f7467010e99a5cb9379d11ede162321879b292ba30d17aaee4594ec351f

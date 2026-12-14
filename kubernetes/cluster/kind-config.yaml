@@ -1,0 +1,47 @@
+# The Kind cluster: two nodes, no CNI and no kube-proxy of its own (Cilium takes both roles, see
+# cilium-values.yaml), containerd able to start gVisor pods, and pulls from the local registries.
+apiVersion: kind.x-k8s.io/v1alpha4
+kind: Cluster
+name: rust-agent-sandboxes
+
+nodes:
+  # kindest/node v1.37.0, the default image of kind v0.33.0, pinned by digest.
+  - role: control-plane
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    labels:
+      agents.rust-agent-sandboxes/gateway: "true"
+    # Cilium's Envoy serves the Gateway on this node's port 8443. Kind publishes it on the host's
+    # loopback only: https://agents.localhost:8443, unreachable from the LAN (ADR-0026).
+    extraPortMappings:
+      - listenAddress: 127.0.0.1
+        hostPort: 8443
+        containerPort: 8443
+        protocol: TCP
+
+networking:
+  disableDefaultCNI: true # Cilium, installed by `task cilium:install`
+  kubeProxyMode: "none"   # Cilium's kube-proxy replacement serves Services
+  podSubnet: "10.244.0.0/16"
+  serviceSubnet: "10.96.0.0/12"
+
+kubeadmConfigPatches:
+  # Every pod may start at most 2048 host PIDs. A gVisor guest process costs about two host PIDs
+  # (systrap stubs), and the sandboxes stop their guests at 256 processes (MAX_PROCS); platform pods
+  # stay under 30 (docs/steps/06b-process-limits.md).
+  - |
+    kind: KubeletConfiguration
+    podPidsLimit: 2048
+
+containerdConfigPatches:
+  # The node image's containerd reads the version 2 config layout: the CRI plugin is
+  # "io.containerd.grpc.v1.cri". The handler name `runsc` is what RuntimeClass `gvisor` refers to.
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]
+      runtime_type = "io.containerd.runsc.v1"
+  # Registry mirrors come from hosts.toml files in this directory (`task registry:hosts` writes
+  # them for localhost:5001 and quay.io).
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"

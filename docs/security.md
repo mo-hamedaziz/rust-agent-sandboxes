@@ -1,0 +1,47 @@
+# Security model
+
+How the parts prove who they are, and the known limits. The network side (policies, Hubble, TLS) is in [architecture.md](architecture.md#network-policy-model).
+
+## Credentials and trust
+
+There are no API keys. Identity inside the cluster comes from Kubernetes itself.
+
+| Credential | Held by | Proves | Checked by |
+|---|---|---|---|
+| Projected service-account token (audience `agent-dispatcher`, 600 s) | Each sandbox pod's `relay` container (never the `executor`) | "I am sandbox pod X", mapped by the dispatcher to one session | Dispatcher, through the TokenReview API |
+| Projected service-account token (audience `agent-dispatcher`) | The agent loop (`agent-control:agent-loop`) | "I am the agent loop": may create sessions and call tools on the sessions it created | Dispatcher, through TokenReview, on the control API only |
+| Dispatcher service account | Dispatcher | TokenReview (`system:auth-delegator`), `SandboxClaim` get/list/create/delete and workspace PVCs get/list/create/delete/patch in its namespace, nothing else | Kubernetes RBAC |
+| TLS certificate `dispatcher-tls` (in-cluster CA, 30 days, renewed by cert-manager) | Dispatcher | "I am `dispatcher.agent-sandboxes.svc`" to the relays and the agent loop | Clients, against ConfigMap `in-cluster-ca` only ([ADR-0023](decisions/0023-tls-to-the-dispatcher.md)) |
+| Token for a person's ServiceAccount in `agent-users` (audience `agent-loop`, 1 hour, from `kubectl create token`) | `agent-cli` and its UI proxy, never the browser | "I am this person": their sessions and workspaces only, down to the dispatcher | Agent loop, through TokenReview and the `AGENT_CLIENTS` allow-list ([ADR-0024](decisions/0024-agent-loop-authentication-and-delegation.md)) |
+| Projected token of `agent-control:scheduled-run` (audience `agent-loop`, 10 min) | Scheduled-run pods (the label lets them through the network) | "I am a scheduled run" | Agent loop, through TokenReview ([ADR-0022](decisions/0022-scheduled-runs.md), ADR-0024) |
+| Projected service-account token (audience `agent-egress`, 600 s) | Each sandbox pod's `relay` container (never the `executor`), added to the commands' proxy requests | "I am sandbox pod X", mapped by the egress proxy, through the dispatcher, to one session | Egress proxy, through TokenReview ([ADR-0034](decisions/0034-egress-proxy.md)). The dispatcher does not accept it |
+| Projected token of `agent-egress:egress-proxy` (audience `agent-dispatcher`, 600 s) | The egress proxy | "I am the egress proxy": may ask which session a pod belongs to, and its egress profile's hosts and cap, nothing else | Dispatcher, through TokenReview and `EGRESS_CLIENTS`, on the pod-lookup route only |
+| TLS certificate `egress-proxy-tls` (in-cluster CA, 30 days) | Egress proxy | "I am `egress-proxy.agent-egress.svc`" to the relays | Relays, against ConfigMap `in-cluster-ca` only |
+| `x-on-behalf-of` header | Agent loop, to the dispatcher | "I act for this person" | Dispatcher, accepted only from `DELEGATING_CLIENTS` |
+| TLS certificate `agent-loop-tls` (in-cluster CA, also `agents.localhost`) | Agent loop | "I am the agent loop" to every client, through the Gateway too | Clients, against ConfigMap `in-cluster-ca` only ([ADR-0025](decisions/0025-tls-on-the-agent-loop.md)) |
+| Network position | Agent loop | Access to Ollama (Ollama has no authentication) | Ollama listens on the host's loopback only; Cilium lets only `agent-control` reach it (`agent-control-egress`, cluster-wide `deny-host-loopback`) |
+
+## Limitations and security notes
+
+- **Small model.** `qwen3.5:9b` passed every scenario of the tool-calling smoke test, but that test is short and simple. A 9B model makes more mistakes than a frontier model on long, multi-step tasks. Demo prompts stay simple. In testing it recovered from its own bash syntax error, but long tasks will go wrong more often.
+- **Ollama has no authentication.** It is protected by where it listens (`127.0.0.1`) and by Cilium policy, not by a key. `task model:check` fails if it listens anywhere else.
+- **Pods could reach the host's loopback.** Colima's gateway `192.168.5.2` forwards to the host's `127.0.0.1`. The cluster-wide `deny-host-loopback` policy blocks it for every pod outside `agent-control`. Host-network pods and the nodes themselves are not covered.
+- **Shared kernel between Kind nodes.** Kind nodes are containers in one Colima VM. gVisor gives each sandbox its own user-space kernel, but the nodes themselves are not isolated from each other.
+- **Network inside sandboxes goes through the egress proxy only, and is off by default.** Cilium still drops every direct connection, and DNS answers only the dispatcher's and the proxy's names. A session reaches the hosts of the egress profile it was created with, and nothing else; a session that names none gets `none`, no network ([ADR-0034](decisions/0034-egress-proxy.md), [ADR-0035](decisions/0035-egress-profiles.md)). With a profile:
+  - **An allowed host can receive data.** `packages` and `git` allow hosts that accept uploads (a package index, a git server), and `github.com` serves any public repository. A session can carry out whatever it sends them. The profile's byte cap (1 GiB for `packages`, 512 MiB for `git`) bounds how much, and the audit line says where.
+  - **Anyone may pick any profile.** Who may start a session may give it network; profiles by person or group are a later improvement.
+  - **Profiles change for running sessions.** The dispatcher reads the ConfigMap on every use: whoever may edit ConfigMaps in `agent-sandboxes` (or push to Flux) decides what every session may reach, within about a minute.
+  - **What runs is what the hosts serve.** `pip install` and `npm install` run code from the packages they install, inside the sandbox, as with any install; the sandbox's isolation is what contains it.
+  - **The proxy checks the name, not the content.** It requires the TLS server name to be the host asked for, but inside TLS the `Host` header is hidden: a server that serves several sites under one name could be asked for another. Encrypted Client Hello is refused.
+  - **The byte counts are in memory.** They restart from zero when the proxy restarts (one replica).
+- **TLS on every hop with a token.** The relays reach the dispatcher and the egress proxy, and every client reaches the agent loop, over TLS from an in-cluster CA (cert-manager, trust-manager; [ADR-0023](decisions/0023-tls-to-the-dispatcher.md), [ADR-0025](decisions/0025-tls-on-the-agent-loop.md)). Only agent loop → Ollama on the host is plain HTTP, with no token on it. The CA (1 year) is read by clients at startup: after a CA renewal, restart them.
+- **Image builds are not reproducible.** A rebuild from the same commit gives a new digest, which must be committed ([ADR-0013](decisions/0013-images-built-in-colima-pinned-by-digest.md)). Alpine packages are recorded, not pinned.
+- **Single replica; the dispatcher's state is in memory.** The agent loop stores its sessions ([ADR-0027](decisions/0027-durable-sessions.md)): after a restart they come back closed and continue on a new sandbox; only the turn running at that moment is lost. The dispatcher keeps running sessions in memory; a restart of it ends them, and their sandboxes are deleted.
+- **People are Kubernetes service accounts.** Whoever may create tokens for a ServiceAccount in `agent-users` (RBAC on `serviceaccounts/token`) may act as that person, and the UI and API are on this machine only ([ADR-0024](decisions/0024-agent-loop-authentication-and-delegation.md), [ADR-0026](decisions/0026-gateway-on-loopback.md)). Sign-in without Kubernetes credentials, and reach beyond the host, are later improvements.
+- **Sandboxes are released on their own.** After 15 idle minutes (agent loop), 30 without tool calls (dispatcher), or 2 hours in any case. The session stays and continues on a new sandbox; long tasks are still cut at 2 hours (`MAX_LIFETIME_SECS`). Sessions unused for 30 days are deleted with their history.
+- **Workspace sync crosses the trust line both ways** ([ADR-0036](decisions/0036-workspace-sync.md)). A pull brings back what the sandbox wrote, which the model and every command it ran could shape. The archive rules hold on both sides: only regular files and directories, no path that climbs or is absolute, nothing written through a link already in the folder, caps checked before anything is written. What they do not cover:
+  - **The content is the sandbox's.** A pulled script or config file is whatever the session made it; read it before running it on the host.
+  - **Merge overwrites.** A pull overwrites files of the same name in the local folder; pull into a new folder to review first.
+  - **A push is a copy of the folder, secrets included.** `.env` files and keys in it become readable by the session and the model; use `--exclude`.
+- **Workspaces: data-loss window and soft size.** While a session runs, its workspace PVC is owned by the sandbox (the controller only reuses volumes it adopts). If the dispatcher is down longer than the claim's lifetime (2 h 10 min) during a session, the controller expires the claim and the workspace is deleted with it. `local-path` does not enforce the 1Gi size ([ADR-0021](decisions/0021-named-workspaces-on-lent-pvcs.md)).
+- **At most 256 processes per sandbox command.** Commands run with `RLIMIT_NPROC` 256 (`MAX_PROCS` in the template), and nothing they start outlives them; every pod is capped at 2048 host PIDs ([ADR-0020](decisions/0020-process-limits.md)).

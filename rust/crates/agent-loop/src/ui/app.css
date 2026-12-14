@@ -1,0 +1,62 @@
+/* rust-agent-sandboxes UI (ADR-0028). Light and dark follow the system setting. */
+:root {
+  --bg: #f6f6f4; --panel: #ffffff; --ink: #1f2328; --muted: #646a73; --line: #dcdcd6;
+  --accent: #b2441c; --ok: #2b7a4b; --warn: #8a5a00; --err: #b42318; --code: #f0efeb;
+  --user: #eef3fb; --agent: #ffffff; --tool: #f3f2ee;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181c; --panel: #1d2026; --ink: #e6e6e3; --muted: #9aa0a8; --line: #2e323a;
+    --accent: #e0774b; --ok: #5fbf86; --warn: #e0b04b; --err: #f07167; --code: #262a31;
+    --user: #1f2a3a; --agent: #1d2026; --tool: #22262d;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+code, pre { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header.top { display: flex; align-items: center; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 1; }
+header.top .brand { font-weight: 600; color: var(--ink); }
+header.top nav { display: flex; gap: 16px; }
+header.top nav a { color: var(--muted); }
+header.top nav a.on { color: var(--ink); font-weight: 600; }
+main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 20px; margin: 8px 0 12px; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+section { margin-bottom: 32px; }
+.muted { color: var(--muted); }
+.error { color: var(--err); }
+form label { display: block; margin-bottom: 10px; color: var(--muted); font-size: 13px; }
+textarea, input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+label.inline input { max-width: 280px; }
+button { font: inherit; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.small, form.danger button { background: transparent; color: var(--err); border-color: var(--err); padding: 4px 10px; font-size: 13px; }
+form.inline { display: inline; }
+form.danger { margin-top: 24px; }
+table.list { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+table.list th, table.list td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.list th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+table.list tr:last-child td { border-bottom: 0; }
+.badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; }
+.badge.running { color: var(--warn); } .badge.idle { color: var(--ok); } .badge.closed { color: var(--muted); } .badge.error { color: var(--err); }
+.head .meta { color: var(--muted); }
+#events { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+.ev { position: relative; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.ev .t { position: absolute; right: 10px; top: 8px; font-size: 11px; color: var(--muted); }
+.ev .who { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.ev .text { white-space: pre-wrap; }
+.ev.user { background: var(--user); }
+.ev.tool { background: var(--tool); padding: 6px 12px; }
+.ev.tool pre.call { margin: 0; white-space: pre-wrap; }
+.ev.result { background: var(--tool); padding: 0; }
+.ev.result pre { margin: 0; padding: 8px 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; }
+.ev.result.err { border-color: var(--err); }
+.ev.sys, .ev.status { background: transparent; border-style: dashed; color: var(--muted); font-size: 13px; padding: 6px 12px; }
+.ev.error { border-color: var(--err); color: var(--err); }
+form.send { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; background: var(--bg); padding: 8px 0; }
+form.send textarea { margin: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--muted); }

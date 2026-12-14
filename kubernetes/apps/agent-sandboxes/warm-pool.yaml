@@ -1,0 +1,13 @@
+# Pre-started sandboxes; the dispatcher claims one per session (step 4) and the pool refills.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: sandbox
+  namespace: agent-sandboxes
+spec:
+  replicas: 2
+  sandboxTemplateRef:
+    name: sandbox
+  # Replace idle sandboxes when the template (or image) changes.
+  updateStrategy:
+    type: Recreate

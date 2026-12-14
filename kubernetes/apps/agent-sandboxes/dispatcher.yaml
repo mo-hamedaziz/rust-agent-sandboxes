@@ -1,0 +1,147 @@
+# The dispatcher: a SandboxClaim per session, TokenReview for every caller, per-session tool queue,
+# MCP endpoint per session. One replica, Recreate: sessions live in its memory.
+#   :8080  sandbox API   relays long-poll for tool calls and post results
+#   :8081  control API   the agent loop creates sessions and calls tools over MCP; the egress proxy
+#                        asks which session a sandbox pod belongs to (ADR-0034)
+# Both are https only, with the certificate dispatcher-tls from the in-cluster CA (ADR-0023).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+---
+# TokenReview (and SubjectAccessReview, unused) for authenticating callers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agent-sandboxes-dispatcher-auth-delegator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: dispatcher
+    namespace: agent-sandboxes
+---
+# Only what it uses, in its own namespace: claims, and the PVCs of named workspaces (ADR-0021).
+# No pods, no secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+rules:
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "create", "delete", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dispatcher
+subjects:
+  - kind: ServiceAccount
+    name: dispatcher
+    namespace: agent-sandboxes
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/name: dispatcher
+    app.kubernetes.io/part-of: rust-agent-sandboxes
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dispatcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dispatcher
+        app.kubernetes.io/part-of: rust-agent-sandboxes
+    spec:
+      serviceAccountName: dispatcher
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dispatcher
+          image: dispatcher
+          args: ["serve"]
+          env:
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CONTROL_CLIENTS
+              value: system:serviceaccount:agent-control:agent-loop
+            - name: EGRESS_CLIENTS
+              value: system:serviceaccount:agent-egress:egress-proxy
+            - name: MAX_SESSIONS
+              value: "4"
+            # Named workspaces unused for 7 days are deleted with their files.
+            - name: WORKSPACE_RETENTION_SECS
+              value: "604800"
+            - {name: TLS_CERT_FILE, value: /etc/dispatcher/tls/tls.crt}
+            - {name: TLS_KEY_FILE, value: /etc/dispatcher/tls/tls.key}
+          ports:
+            - {name: sandbox, containerPort: 8080}
+            - {name: control, containerPort: 8081}
+          readinessProbe:
+            tcpSocket: {port: control}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "50m", memory: "32Mi"}
+            limits: {cpu: "500m", memory: "128Mi"}
+          volumeMounts:
+            - {name: tls, mountPath: /etc/dispatcher/tls, readOnly: true}
+            # Egress profiles (ADR-0035), EGRESS_PROFILES_FILE's default path. Mounted as a
+            # directory (not subPath) so that the kubelet updates the file when the ConfigMap changes.
+            - {name: egress-profiles, mountPath: /etc/egress-profiles, readOnly: true}
+      volumes:
+        # Renewed by cert-manager; the kubelet updates the files and the dispatcher reloads them.
+        - name: tls
+          secret:
+            secretName: dispatcher-tls
+            items:
+              - {key: tls.crt, path: tls.crt}
+              - {key: tls.key, path: tls.key}
+        - name: egress-profiles
+          configMap:
+            name: egress-profiles
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+spec:
+  selector:
+    app.kubernetes.io/name: dispatcher
+  ports:
+    - {name: sandbox, port: 8080, targetPort: sandbox}
+    - {name: control, port: 8081, targetPort: control}

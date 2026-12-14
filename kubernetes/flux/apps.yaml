@@ -1,0 +1,39 @@
+# Bootstrap: applied once by `task flux:bootstrap`. Flux reconciles the `kubernetes/apps` tree,
+# published by `task push:apps`, after the platform layer is ready.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: oci://kind-registry:5000/rust-agent-sandboxes/apps
+  insecure: true
+  ref:
+    tag: latest
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform
+  interval: 10m
+  retryInterval: 1m
+  sourceRef:
+    kind: OCIRepository
+    name: apps
+  path: ./
+  # Settings chosen at `task up` (MODEL), substituted into the apps manifests (ADR-0033).
+  # Required, not optional: when an optional source is missing, Flux skips substitution and
+  # the manifests would be applied with the literal `${MODEL:=…}`. Missing, it stops the
+  # reconcile with an error and keeps what is running.
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-settings
+  prune: true
+  wait: true
+  timeout: 5m

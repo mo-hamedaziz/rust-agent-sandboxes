@@ -1,0 +1,70 @@
+# `task verify`: one pod under gVisor, in the DNS-only namespace (kubernetes/platform/verify.yaml).
+# It prints one PASS or FAIL line per check, runs all four, and exits non-zero if any failed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gvisor-probe
+  namespace: sandbox-verify
+  labels:
+    app.kubernetes.io/name: gvisor-probe
+    app.kubernetes.io/managed-by: task
+spec:
+  runtimeClassName: gvisor
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: probe
+      image: busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: { cpu: 50m, memory: 32Mi }
+        limits: { cpu: 200m, memory: 64Mi }
+      command: ["sh", "-c"]
+      args:
+        - |
+          failed=0
+          pass() { echo "PASS $1"; }
+          fail() { echo "FAIL $1"; failed=1; }
+          # A URL counts as reached if wget got any HTTP answer, even an error status.
+          # No answer at all (no route, timeout, refused) means the policy stopped it.
+          reached() {
+            msg=$(wget -q -T 5 -O /dev/null "$1" 2>&1) && return 0
+            case "$msg" in *HTTP/*) return 0 ;; *) return 1 ;; esac
+          }
+
+          # 1. The guest kernel is gVisor's, not the node's.
+          kernel=$(uname -r)
+          if dmesg 2>/dev/null | grep -q "Starting gVisor"; then
+            pass "gvisor: guest kernel is gVisor ($kernel)"
+          else
+            fail "gvisor: host kernel visible ($kernel)"
+          fi
+
+          # 2. kube-dns, a ClusterIP, answers: under gVisor this needs socketLB.hostNamespaceOnly.
+          if nslookup example.com >/dev/null 2>&1; then
+            pass "dns: ClusterIP DNS reachable and allowed by policy"
+          else
+            fail "dns: lookup failed"
+          fi
+
+          # 3 and 4. Egress is closed, by name and by raw IP.
+          for target in https://example.com http://1.1.1.1; do
+            host=${target#*://}
+            if reached "$target"; then
+              fail "egress: $host reachable"
+            else
+              pass "egress: $host blocked by NetworkPolicy"
+            fi
+          done
+
+          exit $failed

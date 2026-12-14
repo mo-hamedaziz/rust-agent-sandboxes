@@ -1,0 +1,33 @@
+# Where `task verify` runs its gVisor probe (kubernetes/verify/probe.yaml). Flux keeps the
+# namespace and its policy; the probe pod is created and deleted by the task.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sandbox-verify
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Nothing comes in, and the only way out is a DNS query to kube-dns: a probe that reaches anything
+# else proves the policy is not enforced.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: egress-dns-only
+  namespace: sandbox-verify
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns

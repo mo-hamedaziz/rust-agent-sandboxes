@@ -1,0 +1,97 @@
+# Scheduled runs (ADR-0022): a CronJob that sends one prompt to the agent loop with agent-cli, on a
+# named workspace, so each run continues where the previous one left off.
+#
+# The example below is suspended: it does nothing until you unsuspend it, because the model runs on
+# the host, which may be asleep or busy at the scheduled time. Copy it for your own schedules.
+#   kubectl -n agent-control patch cronjob workspace-journal -p '{"spec":{"suspend":false}}'
+#   kubectl -n agent-control create job --from=cronjob/workspace-journal journal-now   # run once now
+#
+# Scheduled runs are the only in-cluster clients of the agent loop. The network lets through only
+# pods labelled app.kubernetes.io/name=scheduled-run (network-policy.yaml), and the agent loop
+# admits only a token of the scheduled-run service account, projected for audience agent-loop
+# (ADR-0024). The account has no API permissions, and no API token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scheduled-run
+  namespace: agent-control
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-journal
+  namespace: agent-control
+  labels:
+    app.kubernetes.io/name: scheduled-run
+    app.kubernetes.io/part-of: rust-agent-sandboxes
+spec:
+  schedule: "0 6 * * *"
+  timeZone: Etc/UTC
+  suspend: true
+  # One run at a time; a workspace takes one session at a time anyway (409).
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: scheduled-run
+    spec:
+      # A failed run is reported, not retried: the next schedule is the retry.
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: scheduled-run
+            app.kubernetes.io/part-of: rust-agent-sandboxes
+        spec:
+          serviceAccountName: scheduled-run
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: agent-cli
+              image: agent-cli
+              args:
+                - --url
+                - https://agent-loop.agent-control.svc.cluster.local:8080
+                - --ca-file
+                - /etc/in-cluster-ca/ca.crt
+                - --token-file
+                - /var/run/secrets/agent-loop/token
+                - run
+                - --workspace
+                - journal
+                - "Run exactly this command: `date -u +%Y-%m-%dT%H:%M:%SZ >> journal.log && wc -l < journal.log`. Then say how many runs journal.log now records."
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests: {cpu: "10m", memory: "16Mi"}
+                limits: {cpu: "200m", memory: "64Mi"}
+              volumeMounts:
+                - {name: agent-loop-token, mountPath: /var/run/secrets/agent-loop, readOnly: true}
+                - {name: in-cluster-ca, mountPath: /etc/in-cluster-ca, readOnly: true}
+          volumes:
+            - name: in-cluster-ca
+              configMap:
+                name: in-cluster-ca
+            - name: agent-loop-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: agent-loop
+                      expirationSeconds: 600
+                      path: token

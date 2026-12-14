@@ -1,0 +1,38 @@
+# The Gateway (step 8f, ADR-0026): Cilium's Envoy on the worker node's network, port 8443, which
+# Kind maps to 127.0.0.1:8443 on the host. TLS passes through untouched to the agent loop, which
+# holds the certificate for agents.localhost; Envoy only reads the SNI to route. It replaces
+# `kubectl port-forward` for agent-cli and the UI.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: agents
+  namespace: agent-control
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: agents
+      hostname: agents.localhost
+      port: 8443
+      protocol: TLS
+      tls:
+        mode: Passthrough
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - kind: TLSRoute
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata:
+  name: agent-loop
+  namespace: agent-control
+spec:
+  parentRefs:
+    - name: agents
+  hostnames:
+    - agents.localhost
+  rules:
+    - backendRefs:
+        - name: agent-loop
+          port: 8080

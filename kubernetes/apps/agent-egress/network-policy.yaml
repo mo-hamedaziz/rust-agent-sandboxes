@@ -1,0 +1,72 @@
+# agent-egress network policy (ADR-0034).
+#   default-deny   every pod in the namespace: no ingress, no egress, unless another policy allows it
+#   egress-proxy   ingress from sandbox pods only; egress to the API server (TokenReview), the
+#                  dispatcher's control API (session lookup), DNS for any name, and the public
+#                  internet on 80 and 443 only. Private, cluster and host ranges stay closed, so an
+#                  allowed name that resolves inside never leads there (the proxy also checks).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: agent-egress
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: egress-proxy
+  namespace: agent-egress
+spec:
+  description: Egress proxy - sandboxes in; API server, dispatcher, DNS and public 80/443 out
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: egress-proxy
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-sandboxes
+            app.kubernetes.io/name: sandbox
+      toPorts:
+        - ports:
+            - {port: "3128", protocol: TCP}
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-sandboxes
+            app.kubernetes.io/name: dispatcher
+      toPorts:
+        - ports:
+            - {port: "8081", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 0.0.0.0/8
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 127.0.0.0/8
+            - 169.254.0.0/16
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 224.0.0.0/3
+      toPorts:
+        - ports:
+            - {port: "80", protocol: TCP}
+            - {port: "443", protocol: TCP}

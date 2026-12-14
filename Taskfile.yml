@@ -1,0 +1,618 @@
+# Every command of the project: bootstrap, publishing to the local registry, checks, teardown.
+# `task` lists them; `task up` builds everything from nothing and runs every check.
+version: "3"
+
+silent: true
+
+vars:
+  CLUSTER_NAME: rust-agent-sandboxes
+  CILIUM_VERSION: "1.20.1"
+  # Gateway API CRDs (standard channel) Cilium 1.20 supports, applied before Cilium (step 8f).
+  GATEWAY_API_VERSION: "v1.6.3"
+  FLUX_VERSION: "v2.10.1"
+  GVISOR_RELEASE: "20261102.0"
+  GVISOR_SHA512_AARCH64: "e829ca32eef36f4e960460a6dcb094d7945ab507e9bfe0275f09467ab9bfeb846528fddfd42349ad64bb4f5b02148e1065c06e573feb8f6a8b3f47efa30a7d2e"
+  GVISOR_SHA512_X86_64: "3c400f72be459b57b99b1c4f69be96bcd67eef3caf2078e595fc98e688b6b9a3af7802646b3dde7da8a9aba96d34f86be303e0430c7868ab2d13becdd403c0c1"
+  REGISTRY_NAME: kind-registry
+  REGISTRY_PORT: "5001"
+  REGISTRY_IMAGE: registry@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+  # Pull-through cache for quay.io (Cilium, Hubble, cert-manager, trust-manager): images are fetched
+  # once and served from a volume in Colima on every later `task up`.
+  QUAY_CACHE_NAME: kind-quay-cache
+  ARTIFACT_REPO: rust-agent-sandboxes
+  # Local model served by Ollama on the host (chosen in step 2, docs/steps/02-model.md).
+  # `none` runs everything without a model (ADR-0033): `task up MODEL=none`.
+  MODEL: qwen3.5:9b
+
+# The check scripts read MODEL to leave out the checks that need a model turn.
+env:
+  MODEL: "{{.MODEL}}"
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  # ---------------------------------------------------------------------------
+  # Pre-flight
+  # ---------------------------------------------------------------------------
+  check:
+    desc: Check that the tools are installed and Docker runs in Colima
+    cmds:
+      - |
+        absent=""
+        for tool in colima docker kind kubectl helm cilium flux jq yq zstd shasum openssl nc; do
+          command -v "$tool" >/dev/null 2>&1 || absent="$absent $tool"
+        done
+        if [ -n "$absent" ]; then echo "ERROR: not installed:$absent"; exit 1; fi
+        if ! colima status >/dev/null 2>&1; then echo "ERROR: start Colima first (colima start)"; exit 1; fi
+        ctx=$(docker context show)
+        if [ "$ctx" != colima ]; then echo "ERROR: docker uses context '$ctx', not colima"; exit 1; fi
+        echo "All tools present; Docker runs in Colima."
+
+  # ---------------------------------------------------------------------------
+  # Bootstrap layer (imperative, once): cluster, registry, CNI, gVisor binaries, Flux
+  # ---------------------------------------------------------------------------
+  cluster:create:
+    desc: Create the two-node Kind cluster (kubernetes/cluster/kind-config.yaml)
+    deps: [check]
+    status:
+      - kind get clusters 2>/dev/null | grep -qx "{{.CLUSTER_NAME}}"
+    cmds:
+      # No --wait: without a CNI the nodes stay NotReady until cilium:install.
+      - kind create cluster --config kubernetes/cluster/kind-config.yaml --wait 0s
+      - echo "Kind cluster {{.CLUSTER_NAME}} is up; its nodes turn Ready after cilium:install."
+
+  registry:up:
+    desc: Run the local OCI registry and attach it to the kind network
+    cmds:
+      - |
+        set -euo pipefail
+        if [ "$(docker inspect -f '{{"{{"}}.State.Running{{"}}"}}' {{.REGISTRY_NAME}} 2>/dev/null || true)" != "true" ]; then
+          docker rm -f {{.REGISTRY_NAME}} >/dev/null 2>&1 || true
+          docker run -d --restart=always --name {{.REGISTRY_NAME}} \
+            -p "127.0.0.1:{{.REGISTRY_PORT}}:5000" \
+            -v {{.REGISTRY_NAME}}-data:/var/lib/registry \
+            {{.REGISTRY_IMAGE}} >/dev/null
+        fi
+        if [ "$(docker inspect -f '{{"{{"}}json .NetworkSettings.Networks.kind{{"}}"}}' {{.REGISTRY_NAME}})" = "null" ]; then
+          docker network connect kind {{.REGISTRY_NAME}}
+        fi
+        echo "Registry {{.REGISTRY_NAME}} on localhost:{{.REGISTRY_PORT}} (host) and {{.REGISTRY_NAME}}:5000 (kind network)."
+        if [ "$(docker inspect -f '{{"{{"}}.State.Running{{"}}"}}' {{.QUAY_CACHE_NAME}} 2>/dev/null || true)" != "true" ]; then
+          docker rm -f {{.QUAY_CACHE_NAME}} >/dev/null 2>&1 || true
+          docker run -d --restart=always --name {{.QUAY_CACHE_NAME}} \
+            -e REGISTRY_PROXY_REMOTEURL=https://quay.io \
+            -v {{.QUAY_CACHE_NAME}}-data:/var/lib/registry \
+            {{.REGISTRY_IMAGE}} >/dev/null
+        fi
+        if [ "$(docker inspect -f '{{"{{"}}json .NetworkSettings.Networks.kind{{"}}"}}' {{.QUAY_CACHE_NAME}})" = "null" ]; then
+          docker network connect kind {{.QUAY_CACHE_NAME}}
+        fi
+        echo "Pull-through cache {{.QUAY_CACHE_NAME}}:5000 for quay.io (kind network)."
+
+  registry:hosts:
+    desc: Point every node's containerd at the local registry for localhost:{{.REGISTRY_PORT}} images
+    cmds:
+      - |
+        set -euo pipefail
+        dir="/etc/containerd/certs.d/localhost:{{.REGISTRY_PORT}}"
+        quay=/etc/containerd/certs.d/quay.io
+        for node in $(kind get nodes --name {{.CLUSTER_NAME}}); do
+          docker exec "$node" mkdir -p "$dir" "$quay"
+          printf '[host."http://{{.REGISTRY_NAME}}:5000"]\n' | docker exec -i "$node" cp /dev/stdin "$dir/hosts.toml"
+          # quay.io through the cache first, quay.io itself if the cache fails.
+          printf 'server = "https://quay.io"\n\n[host."http://{{.QUAY_CACHE_NAME}}:5000"]\n  capabilities = ["pull", "resolve"]\n' \
+            | docker exec -i "$node" cp /dev/stdin "$quay/hosts.toml"
+        done
+      # KEP-1755: lets tools discover the local registry
+      - |
+        kubectl apply -f - <<EOF
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: local-registry-hosting
+          namespace: kube-public
+        data:
+          localRegistryHosting.v1: |
+            host: "localhost:{{.REGISTRY_PORT}}"
+            help: "https://kind.sigs.k8s.io/docs/user/local-registry/"
+        EOF
+
+  registry:down:
+    desc: Remove the local registry container (keeps its data volume)
+    cmds:
+      - docker rm -f {{.REGISTRY_NAME}} {{.QUAY_CACHE_NAME}} >/dev/null 2>&1 || true
+      - echo "Registry and quay.io cache removed. Volumes {{.REGISTRY_NAME}}-data and {{.QUAY_CACHE_NAME}}-data kept (docker volume rm ... to delete)."
+
+  cilium:install:
+    desc: Install Cilium {{.CILIUM_VERSION}} (CNI, Service routing, Gateway) with the Gateway API CRDs
+    status:
+      - helm status cilium -n kube-system >/dev/null 2>&1
+    cmds:
+      # Cilium's Gateway controller only starts if the CRDs are already there.
+      - |
+        set -euo pipefail
+        src=https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/{{.GATEWAY_API_VERSION}}/config/crd/standard
+        for kind in gatewayclasses gateways httproutes grpcroutes referencegrants backendtlspolicies tlsroutes; do
+          kubectl apply --server-side -f "$src/gateway.networking.k8s.io_$kind.yaml" >/dev/null
+        done
+        echo "Gateway API {{.GATEWAY_API_VERSION}} CRDs (standard channel) in place."
+      - >-
+        helm upgrade --install cilium cilium --repo https://helm.cilium.io/
+        --version {{.CILIUM_VERSION}} --namespace kube-system
+        --values kubernetes/cluster/cilium-values.yaml --wait --timeout 5m
+      - cilium status --wait --wait-duration 5m
+      - kubectl wait nodes --all --for=condition=Ready --timeout=180s
+
+  cilium:upgrade:
+    desc: Apply kubernetes/cluster/cilium-values.yaml to the running Cilium (helm upgrade, same version)
+    cmds:
+      - >-
+        helm upgrade cilium cilium --repo https://helm.cilium.io/
+        --version {{.CILIUM_VERSION}} --namespace kube-system
+        --values kubernetes/cluster/cilium-values.yaml --wait --timeout 5m
+      - cilium status --wait --wait-duration 5m >/dev/null
+      - echo "Cilium {{.CILIUM_VERSION}} upgraded with kubernetes/cluster/cilium-values.yaml."
+
+  hubble:observe:
+    desc: "Stream Hubble flows (ARGS='--namespace agent-sandboxes --verdict DROPPED', default: agent namespaces)"
+    vars:
+      ARGS: '{{.ARGS | default "--namespace agent-sandboxes --namespace agent-control"}}'
+    cmds:
+      - scripts/hubble.sh observe --follow {{.ARGS}}
+
+  hubble:ui:
+    desc: Open the Hubble UI (service map and flows) on http://127.0.0.1:12000
+    interactive: true
+    cmds:
+      - echo "Hubble UI on http://127.0.0.1:12000 (Ctrl-C to stop)"
+      - kubectl -n kube-system port-forward svc/hubble-ui 12000:80
+
+  gvisor:install:
+    desc: Put gVisor {{.GVISOR_RELEASE}} (runsc and its containerd shim) on every node, after a sha512 check
+    cmds:
+      - |
+        set -euo pipefail
+        # The nodes share the host's architecture; pick the matching release and checksum.
+        machine=$(docker exec {{.CLUSTER_NAME}}-control-plane uname -m)
+        if [ "$machine" = aarch64 ]; then expected="{{.GVISOR_SHA512_AARCH64}}"
+        elif [ "$machine" = x86_64 ]; then expected="{{.GVISOR_SHA512_X86_64}}"
+        else echo "no gVisor release for node architecture $machine"; exit 1; fi
+        work=.gvisor
+        rm -rf "$work"; mkdir -p "$work/bin"
+        url="https://storage.googleapis.com/gvisor/releases/release/{{.GVISOR_RELEASE}}/$machine/gvisor.tar.zstd"
+        echo "Fetching $url"
+        curl -fsSL "$url" -o "$work/gvisor.tar.zstd"
+        actual=$(shasum -a 512 "$work/gvisor.tar.zstd" | cut -d' ' -f1)
+        if [ "$actual" != "$expected" ]; then echo "sha512 mismatch for gvisor.tar.zstd: $actual"; exit 1; fi
+        echo "gvisor.tar.zstd: sha512 OK"
+        # The node image has no zstd, so the archive is unpacked here. runsc expects its
+        # gvisor-bin/ directory beside it, which the archive keeps.
+        zstd -q -d -c "$work/gvisor.tar.zstd" | tar -x -f - -C "$work/bin"
+        kind get nodes --name {{.CLUSTER_NAME}} | while read -r node; do
+          docker cp "$work/bin/." "$node:/usr/local/bin/"
+          echo "gVisor binaries copied to $node"
+        done
+        echo "Done. Flux reconciles RuntimeClass gvisor (kubernetes/platform)."
+
+  flux:install:
+    desc: Install the Flux {{.FLUX_VERSION}} controllers (source, kustomize, helm, notification)
+    status:
+      - kubectl -n flux-system get deployment source-controller >/dev/null 2>&1
+    cmds:
+      - >-
+        flux install --version={{.FLUX_VERSION}}
+        --components=source-controller,kustomize-controller,helm-controller,notification-controller
+      - flux check
+
+  flux:bootstrap:
+    desc: Point Flux at the platform and apps artifacts in the local registry, with the settings (MODEL={{.MODEL}})
+    cmds:
+      # Read by the apps Kustomization's postBuild substitution: `task up MODEL=none` runs the
+      # agent loop without a model (ADR-0033). Written first, so the first reconcile sees it.
+      - kubectl -n flux-system create configmap cluster-settings --from-literal=MODEL={{.MODEL}} --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+      - kubectl apply -f kubernetes/flux/
+      # Flux does not watch the ConfigMap: ask for a reconcile, so a changed MODEL applies now.
+      - kubectl -n flux-system annotate kustomization apps reconcile.fluxcd.io/requestedAt="$(date +%s)" --overwrite >/dev/null
+
+  # ---------------------------------------------------------------------------
+  # Reconciliation: publish manifests as OCI artifacts, Flux applies them
+  # ---------------------------------------------------------------------------
+  push:platform:
+    desc: Publish kubernetes/platform to the local registry and ask Flux to reconcile now
+    cmds:
+      - task: push:artifact
+        vars: { NAME: platform, PATH_: kubernetes/platform }
+
+  push:apps:
+    desc: Publish kubernetes/apps to the local registry and ask Flux to reconcile now
+    cmds:
+      - task: push:artifact
+        vars: { NAME: apps, PATH_: kubernetes/apps }
+
+  rust:check:
+    desc: Format check, clippy (warnings are errors) and tests for the Rust workspace
+    dir: rust
+    cmds:
+      - |
+        set -e
+        # Homebrew's rustup is keg-only: its cargo proxy is not on PATH by default.
+        export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+        cargo fmt --all --check
+        cargo clippy --all-targets --quiet -- -D warnings
+        cargo test --quiet
+
+  image:sandbox-worker:
+    desc: Build the sandbox-worker image in Colima, push it, pin its digest in kubernetes/apps
+    cmds:
+      - task: image:build
+        vars: { NAME: sandbox-worker }
+
+  image:dispatcher:
+    desc: Build the dispatcher image in Colima, push it, pin its digest in kubernetes/apps
+    cmds:
+      - task: image:build
+        vars: { NAME: dispatcher }
+
+  image:agent-loop:
+    desc: Build the agent-loop image in Colima, push it, pin its digest in kubernetes/apps
+    cmds:
+      - task: image:build
+        vars: { NAME: agent-loop }
+
+  image:agent-cli:
+    desc: Build the agent-cli image (scheduled runs) in Colima, push it, pin its digest in kubernetes/apps
+    cmds:
+      - task: image:build
+        vars: { NAME: agent-cli }
+
+  image:egress-proxy:
+    desc: Build the egress-proxy image in Colima, push it, pin its digest in kubernetes/apps
+    cmds:
+      - task: image:build
+        vars: { NAME: egress-proxy }
+
+  image:build:
+    internal: true
+    requires:
+      vars: [NAME]
+    vars:
+      REF: "localhost:{{.REGISTRY_PORT}}/{{.ARTIFACT_REPO}}/{{.NAME}}"
+    cmds:
+      - |
+        set -euo pipefail
+        tag=$(git rev-parse --short HEAD)
+        if [ -n "$(git status --porcelain -- rust)" ]; then tag="$tag-dirty"; echo "WARNING: rust/ has uncommitted changes, tagging $tag"; fi
+        docker build --quiet --target {{.NAME}} -t "{{.REF}}:$tag" rust >/dev/null
+        digest=$(docker push "{{.REF}}:$tag" | grep -o 'digest: sha256:[0-9a-f]*' | cut -d' ' -f2)
+        [ -n "$digest" ] || { echo "ERROR: no digest from docker push"; exit 1; }
+        yq -i '(.images[] | select(.name == "{{.NAME}}")).digest = "'"$digest"'"' kubernetes/apps/kustomization.yaml
+        echo "Pushed {{.REF}}:$tag"
+        echo "Pinned {{.REF}}@$digest in kubernetes/apps/kustomization.yaml (run task push:apps to deploy)"
+
+  image:ensure:
+    desc: Rebuild any image whose pinned digest is not in the local registry (e.g. after deleting its volume)
+    internal: true
+    cmds:
+      - |
+        for name in $(yq '.images[].name' kubernetes/apps/kustomization.yaml); do
+          digest=$(yq ".images[] | select(.name == \"$name\") | .digest" kubernetes/apps/kustomization.yaml)
+          if curl -sf -o /dev/null -I \
+              -H 'Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.docker.distribution.manifest.list.v2+json' \
+              "http://localhost:{{.REGISTRY_PORT}}/v2/{{.ARTIFACT_REPO}}/$name/manifests/$digest"; then
+            echo "$name@$digest is in the registry."
+          else
+            echo "$name@$digest missing from the registry, rebuilding (the new digest will differ: commit it)."
+            task image:$name
+          fi
+        done
+
+  sandbox:verify:
+    desc: Check a warm sandbox pod - gVisor, token split, tools, users, network (dispatcher-only egress)
+    cmds:
+      - scripts/sandbox-verify.sh
+
+  ui:browser:
+    desc: Create the Playwright venv for task ui:verify (headless Chromium, ~/.cache/rust-agent-sandboxes)
+    status:
+      - test -x "$HOME/.cache/rust-agent-sandboxes/ui-test-venv/bin/python"
+    cmds:
+      - python3 -m venv "$HOME/.cache/rust-agent-sandboxes/ui-test-venv"
+      - '"$HOME/.cache/rust-agent-sandboxes/ui-test-venv/bin/pip" install --quiet playwright==1.60.0'
+      - '"$HOME/.cache/rust-agent-sandboxes/ui-test-venv/bin/playwright" install chromium'
+
+  mcp:clients:
+    desc: Create the venv with the official Python MCP SDK for task mcp:verify (~/.cache/rust-agent-sandboxes)
+    status:
+      - test -x "$HOME/.cache/rust-agent-sandboxes/mcp-test-venv/bin/python"
+    cmds:
+      - /opt/homebrew/bin/python3.14 -m venv "$HOME/.cache/rust-agent-sandboxes/mcp-test-venv"
+      - '"$HOME/.cache/rust-agent-sandboxes/mcp-test-venv/bin/pip" install --quiet mcp==2.3.0'
+
+  mcp:verify:
+    desc: Check that any MCP client can use the sandboxes - the Python MCP SDK and the MCP Inspector through agent-cli mcp, release, isolation
+    deps: [agent:cli, mcp:clients]
+    cmds:
+      - scripts/mcp-verify.sh
+
+  ui:verify:
+    desc: Check the web UI in headless Chromium through agent-cli ui - a live turn, the guards, no console errors
+    deps: [agent:cli, ui:browser]
+    cmds:
+      - scripts/ui-verify.sh
+
+  demo:record:
+    desc: Record docs/demo/demo.gif and demo.mp4 - the terminal part (VHS), then the web UI (Playwright), cluster up
+    deps: [agent:cli, ui:browser]
+    cmds:
+      - docs/demo/record.sh
+
+  ui:
+    desc: Open the web UI in your browser (agent-cli ui)
+    interactive: true
+    deps: [agent:cli]
+    cmds:
+      - rust/target/release/agent-cli ui
+
+  access:verify:
+    desc: Check who may use the agent loop - tokens, audiences, the allow-list, isolation between people, ownership at the dispatcher
+    cmds:
+      - scripts/access-verify.sh
+
+  tls:verify:
+    desc: Check TLS to the dispatcher - in-cluster CA, https only, trust and name checks, rotation without restart
+    cmds:
+      - scripts/tls-verify.sh
+
+  egress:verify:
+    desc: Check the egress proxy and profiles - none by default, real pip, npm and git installs, TLS name, private addresses, byte cap, audit
+    cmds:
+      - scripts/egress-verify.sh
+
+  dispatcher:verify:
+    desc: Check the dispatcher - sessions over MCP in gVisor, isolation, cleanup, TokenReview auth, network
+    cmds:
+      - scripts/dispatcher-verify.sh
+
+  agent:cli:
+    desc: Build agent-cli for the host (rust/target/release/agent-cli)
+    sources: ["rust/crates/agent-cli/**/*.rs", "rust/crates/agent-protocol/**/*.rs", "rust/Cargo.lock"]
+    generates: ["rust/target/release/agent-cli"]
+    cmds:
+      - |
+        export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+        cd rust
+        # Keep the builder's home folder out of the binary (panic locations name source paths).
+        # When several prefixes match, rustc applies the last one: the repository, then the home folder.
+        export RUSTFLAGS="--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=."
+        cargo build --release --quiet -p agent-cli
+
+  agent:run:
+    desc: "Send one prompt to the agent (PROMPT=..., default: uname, dmesg and a curl that must fail; EGRESS=packages|git for a network profile) and stream the turn"
+    deps: [agent:cli]
+    vars:
+      PROMPT: '{{.PROMPT | default "Run `uname -a`, then `dmesg | head -3`, then `curl -sS -m 5 https://example.com`. Tell me what each one shows about the environment you are in."}}'
+    cmds:
+      - rust/target/release/agent-cli run {{if .EGRESS}}--egress {{shellQuote .EGRESS}} {{end}}{{shellQuote .PROMPT}}
+
+  agent:chat:
+    desc: Interactive session with the agent (one prompt per line, /exit to end; EGRESS=packages|git for a network profile)
+    interactive: true
+    deps: [agent:cli]
+    cmds:
+      - rust/target/release/agent-cli chat {{if .EGRESS}}--egress {{shellQuote .EGRESS}}{{end}}
+
+  agent:verify:
+    desc: Check the agent loop - the default scenario with the real model, cleanup, ingress, egress
+    deps: [agent:cli]
+    cmds:
+      - scripts/agent-verify.sh
+
+  lifecycle:verify:
+    desc: Check session lifecycle - claim expiry, replaced sandbox pods, orphan cleanup after an agent-loop restart
+    deps: [agent:cli]
+    cmds:
+      - scripts/lifecycle-verify.sh
+
+  schedule:verify:
+    desc: Check scheduled runs - two runs from the CronJob continue one workspace, a run on a busy workspace fails, network
+    cmds:
+      - scripts/schedule-verify.sh
+
+  workspace:verify:
+    desc: Check named workspaces - files survive across sessions, one session at a time, retention, ephemeral default
+    cmds:
+      - scripts/workspace-verify.sh
+
+  sync:verify:
+    desc: Check workspace sync - push a folder in, pull it back, links and paths outside refused, caps, owner only
+    deps: [agent:cli]
+    cmds:
+      - scripts/sync-verify.sh
+
+  egress:control:
+    desc: Egress negative control - blocked, opened by a temporary policy (probe proven), blocked again
+    cmds:
+      - scripts/egress-control.sh
+
+  ops:verify:
+    desc: Check operations - quota and limits, egress negative control, Hubble flow evidence
+    cmds:
+      - scripts/ops-verify.sh
+
+  release:artifacts:
+    desc: "Tag the pinned images and the Flux artifacts with VERSION in the local registry, then release:binary (VERSION=v0.1.0)"
+    requires:
+      vars: [VERSION]
+    deps: [agent:cli]
+    cmds:
+      - |
+        set -euo pipefail
+        [ -z "$(git status --porcelain)" ] || { echo "ERROR: working tree not clean"; exit 1; }
+        reg=localhost:{{.REGISTRY_PORT}}/{{.ARTIFACT_REPO}}
+        for name in $(yq '.images[].name' kubernetes/apps/kustomization.yaml); do
+          digest=$(yq ".images[] | select(.name == \"$name\") | .digest" kubernetes/apps/kustomization.yaml)
+          docker buildx imagetools create --tag "$reg/$name:{{.VERSION}}" "$reg/$name@$digest" >/dev/null 2>&1
+          echo "image    $reg/$name:{{.VERSION}} -> $digest"
+        done
+        sha=$(git rev-parse --short HEAD)
+        for name in platform apps; do
+          out=$(flux tag artifact "oci://$reg/$name:$sha" --tag {{.VERSION}} 2>&1) || { echo "$out"; exit 1; }
+          echo "artifact $reg/$name:{{.VERSION}} -> $sha"
+        done
+      - task: release:binary
+        vars: {VERSION: "{{.VERSION}}"}
+
+  release:binary:
+    desc: "Package agent-cli into dist/ for a GitHub release, refusing a binary that names the builder's home folder (VERSION=v0.1.0)"
+    requires:
+      vars: [VERSION]
+    deps: [agent:cli]
+    cmds:
+      - |
+        set -euo pipefail
+        bin=rust/target/release/agent-cli
+        if grep -qaF "$HOME" "$bin"; then
+          echo "ERROR: $bin contains the path $HOME; rebuild with: task agent:cli --force"; exit 1
+        fi
+        echo "binary   $bin names no home folder"
+        mkdir -p dist
+        tar -C rust/target/release -czf "dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz" agent-cli
+        (cd dist && shasum -a 256 "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz" > "agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz.sha256")
+        echo "binary   dist/agent-cli-{{.VERSION}}-aarch64-apple-darwin.tar.gz ($(cut -c1-16 dist/*{{.VERSION}}*.sha256)...)"
+
+  push:artifact:
+    internal: true
+    requires:
+      vars: [NAME, PATH_]
+    cmds:
+      - |
+        set -euo pipefail
+        sha=$(git rev-parse --short HEAD)
+        rev="main@sha1:$(git rev-parse HEAD)"
+        tag="$sha"
+        if [ -n "$(git status --porcelain -- {{.PATH_}})" ]; then
+          tag="$sha-dirty"; rev="$rev-dirty"
+          echo "WARNING: {{.PATH_}} has uncommitted changes, tagging $tag"
+        fi
+        ref="localhost:{{.REGISTRY_PORT}}/{{.ARTIFACT_REPO}}/{{.NAME}}"
+        # flux prints progress on stderr: keep it only when a command fails
+        out=$(flux push artifact "oci://$ref:$tag" --path={{.PATH_}} \
+          --source="$(git config --get remote.origin.url)" --revision="$rev" 2>&1) || { echo "$out"; exit 1; }
+        out=$(flux tag artifact "oci://$ref:$tag" --tag latest 2>&1) || { echo "$out"; exit 1; }
+        echo "Pushed $ref:$tag (and :latest)."
+        if kubectl get ocirepository {{.NAME}} -n flux-system >/dev/null 2>&1; then
+          out=$(flux reconcile source oci {{.NAME}} -n flux-system 2>&1) || { echo "$out"; exit 1; }
+          echo "Flux fetched it: $(echo "$out" | grep -o 'revision.*' | tail -1)"
+        fi
+
+  flux:wait:
+    desc: Wait until the platform, agent-sandbox and apps Kustomizations are Ready
+    cmds:
+      - kubectl wait kustomization/platform -n flux-system --for=condition=Ready --timeout=300s
+      - kubectl wait kustomization/agent-sandbox -n flux-system --for=condition=Ready --timeout=300s
+      - kubectl -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=120s
+      - kubectl wait kustomization/apps -n flux-system --for=condition=Ready --timeout=300s
+      - flux get kustomizations
+
+  # ---------------------------------------------------------------------------
+  # Model (Ollama on the host, loopback only)
+  # ---------------------------------------------------------------------------
+  model:check:
+    desc: Check that Ollama runs on 127.0.0.1 only and has {{.MODEL}}
+    cmds:
+      - |
+        set -euo pipefail
+        curl -fsS -m 3 http://127.0.0.1:11434/api/version >/dev/null || { echo "ERROR: Ollama not running (brew services start ollama)"; exit 1; }
+        listen=$(lsof -nP -iTCP:11434 -sTCP:LISTEN | awk 'NR>1{print $9}' | sort -u)
+        [ "$listen" = "127.0.0.1:11434" ] || { echo "ERROR: Ollama listens on '$listen', expected 127.0.0.1:11434 only"; exit 1; }
+        ollama show {{.MODEL}} >/dev/null 2>&1 || { echo "ERROR: model {{.MODEL}} missing (ollama pull {{.MODEL}})"; exit 1; }
+        echo "Ollama on 127.0.0.1:11434 only, model {{.MODEL}} present."
+
+  model:eval:
+    desc: "Tool-calling smoke test for a model on the host (MODEL=... RUNS=5)"
+    cmds:
+      - printf 'model\ttest\tpassed\tavg_s\ttok_per_s\n'
+      - scripts/model-eval/eval.sh {{.MODEL}} {{.RUNS | default 5}}
+
+  model:agent-eval:
+    desc: "Multi-step tasks through the real agent with its current model, checked in the workspace (RUNS=2)"
+    deps: [agent:cli]
+    cmds:
+      - printf 'model\ttask\tresult\tsecs\ttools\terrors\n'
+      - scripts/model-eval/agent-eval.sh {{.RUNS | default 2}}
+
+  model:probe:
+    desc: From inside the cluster, chat with {{.MODEL}} from agent-control and check the loopback guard
+    cmds:
+      - task: model:check
+      - kubectl delete pod model-probe -n agent-control --ignore-not-found >/dev/null
+      - kubectl delete pod loopback-probe -n default --ignore-not-found >/dev/null
+      - sed 's/\${MODEL}/{{.MODEL}}/' kubernetes/verify/model-probe.yaml | kubectl apply -f - >/dev/null
+      - |
+        rc=0
+        for p in agent-control/model-probe default/loopback-probe; do
+          ns=${p%/*}; pod=${p#*/}
+          kubectl -n "$ns" wait pod/"$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=180s >/dev/null || rc=1
+          kubectl -n "$ns" logs "$pod"
+        done
+        exit $rc
+
+  # ---------------------------------------------------------------------------
+  # Verify
+  # ---------------------------------------------------------------------------
+  verify:
+    desc: "Probe gVisor and the DNS-only egress policy (4 checks: kernel, DNS, two blocked targets)"
+    cmds:
+      - |
+        ns=sandbox-verify
+        kubectl -n $ns delete pod gvisor-probe --ignore-not-found >/dev/null
+        kubectl apply -f kubernetes/verify/probe.yaml >/dev/null
+        status=0
+        kubectl -n $ns wait pod/gvisor-probe --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s >/dev/null || status=1
+        kubectl -n $ns logs gvisor-probe
+        exit $status
+
+  # ---------------------------------------------------------------------------
+  # Full setup and teardown
+  # ---------------------------------------------------------------------------
+  up:
+    desc: "Cluster, registry, Cilium, gVisor, Flux, images, platform + apps, and every check (MODEL=none: without a model)"
+    cmds:
+      - task: cluster:create
+      - task: registry:up
+      - task: registry:hosts
+      - task: cilium:install
+      - task: gvisor:install
+      - task: flux:install
+      - task: image:ensure
+      - task: push:platform
+      - task: push:apps
+      - task: flux:bootstrap
+      - task: flux:wait
+      - rm -f .checks.log
+      - scripts/run-check.sh task verify
+      - cmd: scripts/run-check.sh task model:probe MODEL={{.MODEL}}
+        if: '[ "{{.MODEL}}" != none ]'
+      - cmd: 'scripts/run-check.sh echo "SKIP model:probe, Ollama from agent-control and the loopback guard (6 checks): needs a model (MODEL=none)"'
+        if: '[ "{{.MODEL}}" = none ]'
+      - scripts/run-check.sh task sandbox:verify
+      - scripts/run-check.sh task dispatcher:verify
+      - scripts/run-check.sh task egress:verify
+      - scripts/run-check.sh task tls:verify
+      - scripts/run-check.sh task agent:verify MODEL={{.MODEL}}
+      - scripts/run-check.sh task access:verify MODEL={{.MODEL}}
+      - scripts/run-check.sh task ui:verify MODEL={{.MODEL}}
+      - scripts/run-check.sh task mcp:verify
+      - scripts/run-check.sh task lifecycle:verify MODEL={{.MODEL}}
+      - scripts/run-check.sh task workspace:verify
+      - scripts/run-check.sh task sync:verify
+      - scripts/run-check.sh task schedule:verify MODEL={{.MODEL}}
+      - scripts/run-check.sh task ops:verify
+      - scripts/check-summary.sh
+
+  down:
+    desc: Delete the Kind cluster (the registry container and its data are kept)
+    cmds:
+      - kind delete cluster --name {{.CLUSTER_NAME}}

@@ -1,0 +1,51 @@
+# Helm values for Cilium 1.20.1 on the Kind cluster (`task cilium:install`, `task cilium:upgrade`).
+
+# --- Running on Kind ----------------------------------------------------------------------------
+# Kind starts without kube-proxy (kind-config.yaml), so Cilium serves Services itself and talks to
+# the API server through the control-plane container's name, not a ClusterIP.
+kubeProxyReplacement: true
+k8sServiceHost: rust-agent-sandboxes-control-plane
+k8sServicePort: 6443
+ipam:
+  mode: kubernetes # pod CIDRs from the node objects (podSubnet in kind-config.yaml)
+image:
+  pullPolicy: IfNotPresent
+# Kind nodes are containers: the cgroup v2 tree is already mounted, and the agent gets an explicit
+# capability list instead of a privileged container (Cilium's Kind install guide).
+cgroup:
+  hostRoot: /sys/fs/cgroup
+  autoMount:
+    enabled: false
+securityContext:
+  capabilities:
+    ciliumAgent: [CHOWN, KILL, NET_ADMIN, NET_RAW, IPC_LOCK, SYS_ADMIN, SYS_RESOURCE, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    cleanCiliumState: [NET_ADMIN, SYS_ADMIN, SYS_RESOURCE]
+
+# --- gVisor -------------------------------------------------------------------------------------
+# Socket-level load balancing rewrites a Service address inside the host's connect() call. A gVisor
+# pod has its own network stack and never makes that call, so its packets to a ClusterIP (kube-dns
+# first of all) go unanswered. Restricted to the host namespace, pods fall back to Cilium's
+# per-packet translation, which gVisor's traffic does pass through.
+# https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/
+socketLB:
+  hostNamespaceOnly: true
+
+# --- Flow visibility (step 6) ---------------------------------------------------------------------
+# The relay gathers flows from both nodes; the UI draws the service map.
+# `task hubble:observe`, `task hubble:ui`.
+hubble:
+  relay:
+    enabled: true
+  ui:
+    enabled: true
+
+# --- Gateway (step 8f, ADR-0026) ------------------------------------------------------------------
+# Envoy listens on the network of the node labelled for the Gateway, whose port 8443 Kind maps to
+# 127.0.0.1:8443 on the host. The Gateway API CRDs must exist first; `task cilium:install` applies them.
+gatewayAPI:
+  enabled: true
+  hostNetwork:
+    enabled: true
+    nodes:
+      matchLabels:
+        agents.rust-agent-sandboxes/gateway: "true"

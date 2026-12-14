@@ -1,0 +1,61 @@
+# Egress negative control (task egress:control). ${IMAGE} is the pinned sandbox-worker image.
+#   egress-control       a pod the sandbox policies select (label app.kubernetes.io/name: sandbox),
+#                        under gVisor, like a real sandbox but with no relay and no token
+#   egress-control-open  applied only for the middle step: opens the internet to that one pod, to
+#                        prove the probe would notice if sandbox egress were open
+apiVersion: v1
+kind: Pod
+metadata:
+  name: egress-control
+  namespace: agent-sandboxes
+  labels:
+    app.kubernetes.io/name: sandbox
+    app.kubernetes.io/managed-by: task
+    rust-agent-sandboxes/egress-control: "true"
+spec:
+  runtimeClassName: gvisor
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  terminationGracePeriodSeconds: 0
+  dnsConfig:
+    options:
+      - {name: ndots, value: "1"}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: probe
+      image: ${IMAGE}
+      command: ["sleep", "600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      resources:
+        requests: {cpu: 50m, memory: 32Mi}
+        limits: {cpu: 200m, memory: 64Mi}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: egress-control-open
+  namespace: agent-sandboxes
+spec:
+  description: TEMPORARY (task egress:control) - opens the internet for the egress-control pod only
+  endpointSelector:
+    matchLabels:
+      rust-agent-sandboxes/egress-control: "true"
+  egress:
+    - toEntities: [world]
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+          rules:
+            dns:
+              - matchPattern: "*"

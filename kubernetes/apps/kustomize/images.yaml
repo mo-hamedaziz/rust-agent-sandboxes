@@ -1,0 +1,5 @@
+# Teach kustomize's image transformer where SandboxTemplate keeps its container images, so the
+# `images:` pin in kustomization.yaml applies to them.
+images:
+  - path: spec/podTemplate/spec/containers[]/image
+    kind: SandboxTemplate

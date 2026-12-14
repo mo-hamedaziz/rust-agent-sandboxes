@@ -1,0 +1,29 @@
+# A stable in-cluster name for Ollama, which runs on the host and listens on 127.0.0.1:11434 only.
+# Pods reach the host's loopback through Colima's gateway 192.168.5.2 (host.lima.internal), so Ollama
+# never has to listen on a network interface. Selectorless Service + hand-written EndpointSlice.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: agent-control
+spec:
+  ports:
+    - name: http
+      port: 11434
+      targetPort: 11434
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ollama-host
+  namespace: agent-control
+  labels:
+    kubernetes.io/service-name: ollama
+addressType: IPv4
+ports:
+  - name: http
+    port: 11434
+    protocol: TCP
+endpoints:
+  - addresses: ["192.168.5.2"]

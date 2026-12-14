@@ -1,0 +1,39 @@
+# Egress profiles (ADR-0035): what a session may reach through the egress proxy, chosen by name when
+# the session is created (`agent-cli run --egress packages`, `?egress=` on MCP, the web UI form).
+# A session that names none gets `none`: no network. The dispatcher reads this file on every use, so
+# a change applies once the kubelet has updated the mounted file (about a minute), to running
+# sessions too.
+#
+# Each profile: hosts (exact names, or *.domain for its subdomains; no addresses, no ports) and
+# byte_cap (bytes per session through the proxy, both ways together; 256 MiB if absent). The proxy
+# still allows CONNECT to 443 and plain HTTP to 80 only, and only to public addresses.
+#
+# Known risk: a host that accepts uploads (a package index, a git server) can receive what a session
+# sends it. The cap limits how much, and the proxy's audit line records where.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: egress-profiles
+  namespace: agent-sandboxes
+data:
+  profiles.json: |
+    {
+      "none": {
+        "description": "No network"
+      },
+      "packages": {
+        "description": "Package indexes: PyPI, npm, crates.io, Go modules",
+        "hosts": [
+          "pypi.org", "files.pythonhosted.org",
+          "registry.npmjs.org",
+          "crates.io", "index.crates.io", "static.crates.io",
+          "proxy.golang.org", "sum.golang.org"
+        ],
+        "byte_cap": 1073741824
+      },
+      "git": {
+        "description": "Git over https: GitHub, GitLab",
+        "hosts": ["github.com", "gitlab.com"],
+        "byte_cap": 536870912
+      }
+    }

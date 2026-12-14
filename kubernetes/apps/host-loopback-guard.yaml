@@ -1,0 +1,35 @@
+# Colima's gateway address 192.168.5.2 (host.lima.internal) forwards to the host's 127.0.0.1, so any
+# pod can reach every service listening on the host's loopback: Ollama, but also anything else.
+# Deny that address to every pod except those in agent-control, regardless of other allows
+# (Cilium deny rules take precedence). enableDefaultDeny: false keeps this policy from putting
+# every selected pod into default-deny: it only removes this one destination.
+#
+# Port 53 is left open on purpose: kind sets every node's resolver to 192.168.5.2, and each node's
+# iptables redirects 192.168.5.2:53 to Docker's embedded DNS (127.0.0.11). That traffic never
+# leaves the node, and CoreDNS forwards to it, so denying it breaks cluster DNS for external names
+# (including kind-registry, which Flux pulls from). Every other port is denied.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: deny-host-loopback
+spec:
+  description: Only agent-control may reach the host's loopback through the Colima gateway (DNS excepted)
+  endpointSelector:
+    matchExpressions:
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: NotIn
+        values: [agent-control]
+  enableDefaultDeny:
+    egress: false
+    ingress: false
+  egressDeny:
+    - toCIDR:
+        - 192.168.5.2/32
+      toPorts:
+        - ports:
+            - port: "1"
+              endPort: 52
+              protocol: ANY
+            - port: "54"
+              endPort: 65535
+              protocol: ANY

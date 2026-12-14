@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 960 416" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="artifact-flow-dark-title artifact-flow-dark-desc" id="artifact-flow-dark-root">
+<title id="artifact-flow-dark-title">From the repository to the cluster</title>
+<desc id="artifact-flow-dark-desc">Artifact flow: manifests are pushed as OCI artifacts and images are built into the local registry; Flux pulls the artifacts and applies the platform layer, then the apps layer, whose image digests are pinned in git.</desc>
+<defs>
+      <style>#artifact-flow-dark-root { font-family: 'Geist', system-ui, sans-serif; color: #f5f5f5; }
+      #artifact-flow-dark-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#artifact-flow-dark-root .diagram-container { overflow-x: visible; }
+}</style>
+<marker id="artifact-flow-dark-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="artifact-flow-dark-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="artifact-flow-dark-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<!-- zones -->
+<rect x="24" y="56" width="176" height="280" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="36" y="60" width="68" height="12" rx="2" fill="#2d3142"/>
+<text x="70" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">HOST · GIT</text>
+<rect x="504" y="56" width="432" height="280" rx="8" fill="#f5f5f5" stroke="#f5f5f5" stroke-width="0.8" fill-opacity="0.02" stroke-opacity="0.1"/>
+<rect x="516" y="60" width="76" height="12" rx="2" fill="#2d3142"/>
+<text x="554" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">KIND CLUSTER</text>
+<!-- arrows (before boxes) -->
+<path d="M184,120 H312 Q320,120 320,128 V168" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M184,280 H344 Q352,280 352,272 V232" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M112,248 V152" fill="none" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M440,184 H600 Q608,184 608,176 V152" fill="none" stroke="#f08a59" stroke-width="1.4" marker-end="url(#artifact-flow-dark-arrow-accent)"/>
+<path d="M440,216 H704 Q712,216 712,224 V280 Q712,288 720,288 H776" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M680,104 H776" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M680,136 H736 Q744,136 744,144 V256 Q744,264 752,264 H776" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#artifact-flow-dark-arrow)"/>
+<path d="M848,152 V248" fill="none" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#artifact-flow-dark-arrow)"/>
+<!-- arrow labels -->
+<rect x="216" y="100" width="64" height="12" rx="2" fill="#2d3142"/>
+<text x="248" y="109" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FLUX PUSH</text>
+<rect x="224" y="260" width="80" height="12" rx="2" fill="#2d3142"/>
+<text x="264" y="269" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DOCKER BUILD</text>
+<rect x="120" y="194" width="68" height="12" rx="2" fill="#2d3142"/>
+<text x="154" y="203" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PIN DIGEST</text>
+<rect x="478" y="164" width="84" height="12" rx="2" fill="#2d3142"/>
+<text x="520" y="173" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OCI ARTIFACTS</text>
+<rect x="536" y="224" width="72" height="12" rx="2" fill="#2d3142"/>
+<text x="572" y="233" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PULL IMAGES</text>
+<rect x="708" y="84" width="40" height="12" rx="2" fill="#2d3142"/>
+<text x="728" y="93" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">APPLY</text>
+<rect x="752" y="194" width="40" height="12" rx="2" fill="#2d3142"/>
+<text x="772" y="203" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">APPLY</text>
+<rect x="856" y="194" width="72" height="12" rx="2" fill="#2d3142"/>
+<text x="892" y="203" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READY FIRST</text>
+<!-- nodes -->
+<rect x="40" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="40" y="88" width="144" height="64" rx="6" fill="#bfc0c0" stroke="#949eb2" stroke-width="1" fill-opacity="0.1"/>
+<rect x="48" y="94" width="24" height="12" rx="2" fill="none" stroke="#949eb2" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="60" y="103" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DIR</text>
+<text x="112" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">kubernetes/</text>
+<text x="112" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">manifests</text>
+<rect x="40" y="248" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="40" y="248" width="144" height="64" rx="6" fill="#bfc0c0" stroke="#949eb2" stroke-width="1" fill-opacity="0.1"/>
+<rect x="48" y="254" width="24" height="12" rx="2" fill="none" stroke="#949eb2" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="60" y="263" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DIR</text>
+<text x="112" y="284" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">rust/</text>
+<text x="112" y="300" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Cargo workspace</text>
+<rect x="280" y="168" width="160" height="64" rx="6" fill="#2d3142"/>
+<rect x="280" y="168" width="160" height="64" rx="6" fill="#f5f5f5" stroke="#bfc0c0" stroke-width="1" fill-opacity="0.05"/>
+<rect x="288" y="174" width="24" height="12" rx="2" fill="none" stroke="#bfc0c0" stroke-width="0.8" stroke-opacity="0.5"/>
+<text x="300" y="183" fill="#bfc0c0" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OCI</text>
+<text x="360" y="204" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Local registry</text>
+<text x="360" y="220" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">kind-registry:5000</text>
+<rect x="536" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="536" y="88" width="144" height="64" rx="6" fill="#f08a59" stroke="#f08a59" stroke-width="1" fill-opacity="0.10"/>
+<rect x="544" y="94" width="40" height="12" rx="2" fill="none" stroke="#f08a59" stroke-width="0.8" stroke-opacity="0.5"/>
+<text x="564" y="103" fill="#f08a59" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GITOPS</text>
+<text x="608" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Flux</text>
+<text x="608" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">polls :latest · 1 min</text>
+<rect x="776" y="88" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="776" y="88" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="784" y="94" width="36" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="802" y="103" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LAYER</text>
+<text x="848" y="124" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Platform layer</text>
+<text x="848" y="140" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">agent-sandbox · PKI</text>
+<rect x="776" y="248" width="144" height="64" rx="6" fill="#2d3142"/>
+<rect x="776" y="248" width="144" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="784" y="254" width="36" height="12" rx="2" fill="none" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.4"/>
+<text x="802" y="263" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LAYER</text>
+<text x="848" y="284" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Apps layer</text>
+<text x="848" y="300" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">namespaces · workloads</text>
+<line x1="24" y1="360" x2="936" y2="360" stroke="#f5f5f5" stroke-width="0.8" stroke-opacity="0.1"/>
+<text x="24" y="376" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="24" y="384" width="14" height="10" rx="2" fill="#f08a59" stroke="#f08a59" stroke-width="1" fill-opacity="0.10"/>
+<text x="44" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Reconciler</text>
+<rect x="120" y="384" width="14" height="10" rx="2" fill="#bfc0c0" stroke="#949eb2" stroke-width="1" fill-opacity="0.1"/>
+<text x="140" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Source in git</text>
+<rect x="232" y="384" width="14" height="10" rx="2" fill="#f5f5f5" stroke="#bfc0c0" stroke-width="1" fill-opacity="0.05"/>
+<text x="252" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Registry</text>
+<rect x="320" y="384" width="14" height="10" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="340" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Applied layer</text>
+<line x1="432" y1="389" x2="460" y2="389" stroke="#f08a59" stroke-width="1.4" marker-end="url(#artifact-flow-dark-arrow-accent)"/>
+<text x="468" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Artifacts Flux pulls</text>
+<line x1="596" y1="389" x2="624" y2="389" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#artifact-flow-dark-arrow)"/>
+<text x="632" y="392" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Ordering / pinning</text>
+</svg>

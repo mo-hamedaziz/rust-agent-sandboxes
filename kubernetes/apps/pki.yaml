@@ -1,0 +1,100 @@
+# In-cluster PKI (ADR-0023), on cert-manager and trust-manager (kubernetes/platform/cert-manager.yaml).
+#   selfsigned          bootstraps the CA
+#   in-cluster-ca       the CA certificate (secret in cert-manager) and the ClusterIssuer it backs
+#   in-cluster-ca       Bundle: the CA certificate as ConfigMap `in-cluster-ca` (key ca.crt) in every
+#                       namespace labelled agents.rust-agent-sandboxes/trust=in-cluster-ca
+#   dispatcher-tls      the dispatcher's serving certificate, renewed by cert-manager and reloaded by
+#                       the dispatcher without a restart
+#   agent-loop-tls      the agent loop's serving certificate (ADR-0025), also for agents.localhost,
+#                       the name clients use through the Gateway (TLS passthrough, ADR-0026)
+#   egress-proxy-tls    the egress proxy's serving certificate (ADR-0034), reloaded without a restart
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: in-cluster-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: rust-agent-sandboxes in-cluster CA
+  secretName: in-cluster-ca
+  duration: 8760h       # 1 year
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {kind: ClusterIssuer, name: selfsigned}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: in-cluster-ca
+spec:
+  ca:
+    secretName: in-cluster-ca
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: in-cluster-ca
+spec:
+  sources:
+    - secret: {name: in-cluster-ca, key: ca.crt}
+  target:
+    configMap: {key: ca.crt}
+    namespaceSelector:
+      matchLabels:
+        agents.rust-agent-sandboxes/trust: in-cluster-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: dispatcher-tls
+  namespace: agent-sandboxes
+spec:
+  secretName: dispatcher-tls
+  dnsNames:
+    - dispatcher.agent-sandboxes.svc.cluster.local
+    - dispatcher.agent-sandboxes.svc
+  duration: 720h        # 30 days
+  renewBefore: 240h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [server auth, digital signature]
+  issuerRef: {kind: ClusterIssuer, name: in-cluster-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: agent-loop-tls
+  namespace: agent-control
+spec:
+  secretName: agent-loop-tls
+  dnsNames:
+    - agent-loop.agent-control.svc.cluster.local
+    - agent-loop.agent-control.svc
+    - agents.localhost
+  duration: 720h        # 30 days
+  renewBefore: 240h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [server auth, digital signature]
+  issuerRef: {kind: ClusterIssuer, name: in-cluster-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: egress-proxy-tls
+  namespace: agent-egress
+spec:
+  secretName: egress-proxy-tls
+  dnsNames:
+    - egress-proxy.agent-egress.svc.cluster.local
+    - egress-proxy.agent-egress.svc
+  duration: 720h        # 30 days
+  renewBefore: 240h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [server auth, digital signature]
+  issuerRef: {kind: ClusterIssuer, name: in-cluster-ca}

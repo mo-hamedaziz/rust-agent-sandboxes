@@ -1,0 +1,125 @@
+# agent-control network policy.
+#   default-deny          every pod: no ingress, no egress, unless another policy allows it
+#   agent-control-egress  every pod except scheduled runs: Ollama (on the host, via the Colima
+#                         gateway), the dispatcher's control API, DNS
+#   scheduled-runs        scheduled-run pods may reach the agent loop's API, and nothing else;
+#                         it is the agent loop's only in-cluster ingress (ADR-0022)
+# Otherwise agent-cli reaches the agent loop through `kubectl port-forward`, which enters the pod's
+# network namespace directly.
+#
+# The ingress default-deny must come from the NetworkPolicy below. Cilium's `enableDefaultDeny`
+# only takes effect for a direction the policy has rules for; this CNP has egress rules only, so
+# `enableDefaultDeny.ingress: true` on it did nothing (found in step 5, docs/steps/05-agent-loop.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: agent-control
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agent-control-egress
+  namespace: agent-control
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: NotIn, values: [scheduled-run]}
+  egress:
+    # With kube-proxy replacement the Service is translated to its backend before policy,
+    # so the rule matches the backend address, not the ClusterIP.
+    - toCIDR:
+        - 192.168.5.2/32
+      toPorts:
+        - ports:
+            - port: "11434"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-sandboxes
+            app.kubernetes.io/name: dispatcher
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+---
+# Scheduled runs: agent-cli in a CronJob pod talks to the agent loop's API (port 8080), and only that.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: scheduled-runs
+  namespace: agent-control
+spec:
+  description: Scheduled-run pods may reach the agent loop's API; it admits no one else in-cluster
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: scheduled-run
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: agent-loop
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agent-loop-ingress
+  namespace: agent-control
+spec:
+  description: The agent loop admits scheduled-run pods and the Gateway on its API port, nothing else
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: agent-loop
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: scheduled-run
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+    # The Gateway's Envoy (Cilium's reserved `ingress` identity), carrying TLS through to the agent
+    # loop for https://agents.localhost:8443 (ADR-0026).
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+---
+# The agent loop checks its callers' tokens with TokenReview: the API server, and nothing more.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agent-loop-apiserver
+  namespace: agent-control
+spec:
+  description: The agent loop may reach the API server for TokenReview
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: agent-loop
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}

@@ -1,0 +1,10 @@
+# agent-sandboxes: the dispatcher (step 4) and the gVisor sandbox pods that run model-written commands.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-sandboxes
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    # Receives ConfigMap in-cluster-ca (the CA bundle) from trust-manager (ADR-0023).
+    agents.rust-agent-sandboxes/trust: in-cluster-ca

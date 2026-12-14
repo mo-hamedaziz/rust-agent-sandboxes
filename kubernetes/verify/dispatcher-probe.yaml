@@ -1,0 +1,59 @@
+# One-shot end-to-end probe of the dispatcher from the agent loop's seat, applied by
+# `task dispatcher:verify` (${IMAGE} is substituted with the pinned dispatcher image).
+# Runs as the agent-loop service account with a projected token for audience agent-dispatcher.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dispatcher-probe
+  namespace: agent-control
+  labels:
+    app.kubernetes.io/name: dispatcher-probe
+    app.kubernetes.io/managed-by: task
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: dispatcher-probe
+    spec:
+      restartPolicy: Never
+      serviceAccountName: agent-loop
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: ${IMAGE}
+          args: ["probe"]
+          env:
+            - name: RUST_LOG
+              value: warn
+            - {name: DISPATCHER_CONTROL_URL, value: "https://dispatcher.agent-sandboxes.svc.cluster.local:8081"}
+            - {name: DISPATCHER_CA_FILE, value: /etc/in-cluster-ca/ca.crt}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "50m", memory: "32Mi"}
+            limits: {cpu: "500m", memory: "128Mi"}
+          volumeMounts:
+            - {name: token, mountPath: /var/run/secrets/agent-dispatcher, readOnly: true}
+            - {name: in-cluster-ca, mountPath: /etc/in-cluster-ca, readOnly: true}
+      volumes:
+        - name: in-cluster-ca
+          configMap:
+            name: in-cluster-ca
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: agent-dispatcher
+                  expirationSeconds: 600
+                  path: token

@@ -1,0 +1,92 @@
+# agent-sandboxes network policy (ADR-0010).
+#   default-deny     every pod in the namespace: no ingress, no egress, unless another policy allows it
+#   sandbox-egress   sandbox pods: DNS for the dispatcher's and the egress proxy's names only, the
+#                    dispatcher's sandbox port, and the egress proxy (ADR-0034); nothing else
+#   dispatcher       the dispatcher: ingress per API, egress to the API server only (step 4)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: agent-sandboxes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: sandbox-egress
+  namespace: agent-sandboxes
+spec:
+  description: Sandboxes may resolve and reach the dispatcher and the egress proxy, nothing else
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: sandbox
+  egress:
+    # DNS through Cilium's DNS proxy, which answers REFUSED for every other name, so DNS cannot
+    # be used to leak data either.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: dispatcher.agent-sandboxes.svc.cluster.local
+              - matchName: egress-proxy.agent-egress.svc.cluster.local
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: dispatcher
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # The only way out (ADR-0034). The proxy demands the relay's token, so a command that skips
+    # the relay gets 407.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-egress
+            app.kubernetes.io/name: egress-proxy
+      toPorts:
+        - ports:
+            - port: "3128"
+              protocol: TCP
+---
+# The dispatcher: sandboxes may reach the sandbox API only, agent-control and the egress proxy the
+# control API only (the egress proxy is authorized there for the pod lookup alone, ADR-0034).
+# Its only egress is the Kubernetes API server (SandboxClaims, TokenReview); it resolves nothing.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dispatcher
+  namespace: agent-sandboxes
+spec:
+  description: Dispatcher ingress per API, egress to the API server only
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dispatcher
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: sandbox
+      toPorts:
+        - ports:
+            - {port: "8080", protocol: TCP}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-control
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: agent-egress
+            app.kubernetes.io/name: egress-proxy
+      toPorts:
+        - ports:
+            - {port: "8081", protocol: TCP}
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - {port: "6443", protocol: TCP}

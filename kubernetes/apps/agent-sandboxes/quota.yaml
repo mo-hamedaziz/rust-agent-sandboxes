@@ -1,0 +1,34 @@
+# Upper bounds for the whole namespace, so a bug or a runaway client cannot fill the host.
+# Sized for: 2 warm + 4 claimed sandboxes (MAX_SESSIONS) + the dispatcher + 1 spare.
+# One sandbox = executor (100m/128Mi requests, 1 CPU/512Mi limits) + relay (10m/16Mi, 100m/64Mi).
+# Named workspaces (ADR-0021): at most 4 PVCs of 1Gi each. local-path does not enforce the size;
+# the quota counts what is requested.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: agent-sandboxes
+  namespace: agent-sandboxes
+spec:
+  hard:
+    pods: "8"
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.cpu: "10"
+    limits.memory: 5Gi
+    count/sandboxclaims.extensions.agents.x-k8s.io: "6"
+    persistentvolumeclaims: "4"
+    requests.storage: 4Gi
+---
+# A quota on CPU and memory rejects pods that set none, so give every container defaults and
+# a ceiling.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: agent-sandboxes
+  namespace: agent-sandboxes
+spec:
+  limits:
+    - type: Container
+      defaultRequest: {cpu: 50m, memory: 64Mi}
+      default: {cpu: 500m, memory: 256Mi}
+      max: {cpu: "2", memory: 1Gi}

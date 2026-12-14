@@ -1,0 +1,161 @@
+# The agent loop: talks to the model (Ollama on the host) and sends tool calls to the dispatcher.
+# It never runs model-written commands. Every API call carries a caller token (audience agent-loop)
+# that it checks with TokenReview: people's service accounts in agent-users, and scheduled runs
+# (ADR-0024). Reached by agent-cli through `kubectl port-forward`, and by scheduled runs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-loop
+  namespace: agent-control
+  labels:
+    app.kubernetes.io/name: agent-loop
+    app.kubernetes.io/part-of: rust-agent-sandboxes
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # one process at a time: the session store is a single-writer volume
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agent-loop
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agent-loop
+        app.kubernetes.io/part-of: rust-agent-sandboxes
+    spec:
+      serviceAccountName: agent-loop
+      # The API token is mounted for TokenReview only (system:auth-delegator below, nothing else).
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent-loop
+          image: agent-loop
+          env:
+            # Set by Flux from ConfigMap flux-system/cluster-settings, written by `task flux:bootstrap`
+            # from MODEL in Taskfile.yml; `none` runs without a model (ADR-0033).
+            - {name: MODEL, value: "${MODEL:=qwen3.5:9b}"}
+            - {name: OLLAMA_URL, value: "http://ollama.agent-control.svc.cluster.local:11434"}
+            - {name: DISPATCHER_URL, value: "https://dispatcher.agent-sandboxes.svc.cluster.local:8081"}
+            - {name: DISPATCHER_CA_FILE, value: /etc/in-cluster-ca/ca.crt}
+            - {name: MAX_TOOL_ROUNDS, value: "12"}
+            # Who may call the agent loop: every person in agent-users, and scheduled runs.
+            # Durable sessions (ADR-0027): SQLite on the volume below.
+            - {name: SESSIONS_DB, value: /var/lib/agent-loop/sessions.db}
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            # https only (ADR-0025): the certificate from cert-manager, reloaded when renewed.
+            - {name: TLS_CERT_FILE, value: /etc/agent-loop/tls/tls.crt}
+            - {name: TLS_KEY_FILE, value: /etc/agent-loop/tls/tls.key}
+            - name: AGENT_CLIENTS
+              value: "system:serviceaccount:agent-users:*,system:serviceaccount:agent-control:scheduled-run"
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http, scheme: HTTPS}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "50m", memory: "32Mi"}
+            limits: {cpu: "500m", memory: "128Mi"}
+          volumeMounts:
+            - {name: dispatcher-token, mountPath: /var/run/secrets/agent-dispatcher, readOnly: true}
+            - {name: in-cluster-ca, mountPath: /etc/in-cluster-ca, readOnly: true}
+            - {name: tls, mountPath: /etc/agent-loop/tls, readOnly: true}
+            - {name: sessions, mountPath: /var/lib/agent-loop}
+      volumes:
+        - name: sessions
+          persistentVolumeClaim:
+            claimName: agent-loop-sessions
+        - name: tls
+          secret:
+            secretName: agent-loop-tls
+            items:
+              - {key: tls.crt, path: tls.crt}
+              - {key: tls.key, path: tls.key}
+        - name: in-cluster-ca
+          configMap:
+            name: in-cluster-ca
+        # Identity towards the dispatcher; no Kubernetes API token is mounted.
+        - name: dispatcher-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: agent-dispatcher
+                  expirationSeconds: 600
+                  path: token
+---
+# Durable sessions (ADR-0027): the session store survives agent-loop restarts and redeploys.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-loop-sessions
+  namespace: agent-control
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
+---
+# The UI's scheduled-runs page (ADR-0028): read CronJobs and Jobs in this namespace, nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: agent-loop
+  namespace: agent-control
+rules:
+  - apiGroups: ["batch"]
+    resources: ["cronjobs", "jobs"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agent-loop
+  namespace: agent-control
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agent-loop
+subjects:
+  - kind: ServiceAccount
+    name: agent-loop
+    namespace: agent-control
+---
+# TokenReview for the agent loop's callers (ADR-0024); grants nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: agent-control-agent-loop-auth-delegator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: agent-loop
+    namespace: agent-control
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-loop
+  namespace: agent-control
+spec:
+  selector:
+    app.kubernetes.io/name: agent-loop
+  ports:
+    - {name: http, port: 8080, targetPort: http}

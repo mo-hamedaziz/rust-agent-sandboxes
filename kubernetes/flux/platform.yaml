@@ -1,0 +1,30 @@
+# Bootstrap: applied once by `task flux:bootstrap`. From here on Flux reconciles the
+# `kubernetes/platform` tree, which `task push:platform` publishes as an OCI artifact to the local registry.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  interval: 1m
+  # kind-registry is the registry container's name on the `kind` Docker network
+  url: oci://kind-registry:5000/rust-agent-sandboxes/platform
+  insecure: true
+  ref:
+    tag: latest
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  sourceRef:
+    kind: OCIRepository
+    name: platform
+  path: ./
+  prune: true
+  wait: true
+  timeout: 5m

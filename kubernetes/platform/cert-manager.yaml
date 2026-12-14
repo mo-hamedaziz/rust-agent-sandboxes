@@ -1,0 +1,71 @@
+# cert-manager and trust-manager (ADR-0023): the in-cluster CA that signs the dispatcher's
+# certificate, and the CA bundle published as a ConfigMap to the namespaces that talk to it.
+# The issuers, the CA, the bundle and the dispatcher's Certificate are in kubernetes/apps/pki.yaml:
+# they need these CRDs, and the apps layer is applied after the platform layer is ready.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: jetstack
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: https://charts.jetstack.io
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cert-manager
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: cert-manager
+  targetNamespace: cert-manager
+  chart:
+    spec:
+      chart: cert-manager
+      version: v1.21.3
+      sourceRef: {kind: HelmRepository, name: jetstack}
+  install:
+    crds: Create
+  upgrade:
+    crds: CreateReplace
+  values:
+    crds:
+      enabled: true
+      keep: true
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: trust-manager
+  namespace: flux-system
+spec:
+  interval: 1h
+  releaseName: trust-manager
+  targetNamespace: cert-manager
+  # Its webhook certificate is issued by cert-manager.
+  dependsOn:
+    - name: cert-manager
+  chart:
+    spec:
+      chart: trust-manager
+      version: v0.26.0
+      sourceRef: {kind: HelmRepository, name: jetstack}
+  install:
+    crds: Create
+  upgrade:
+    crds: CreateReplace
+  values:
+    # Bundles carry only our CA: no public CA package (and no extra image to pull).
+    defaultPackage:
+      enabled: false
+    app:
+      trust:
+        namespace: cert-manager

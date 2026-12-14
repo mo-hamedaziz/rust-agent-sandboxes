@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inside a sandbox pod</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: #2d3142; color: #f5f5f5; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: #bfc0c0; margin-bottom: 0.5rem; }
+    h1 { font-family: 'Instrument Serif', 'Noto Serif', serif; font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.15; color: #f5f5f5; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · rust-agent-sandboxes</p>
+    <h1>Inside a sandbox pod</h1>
+    <div class="diagram-container">
+<svg viewBox="0 0 960 392" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="sandbox-pod-dark-title sandbox-pod-dark-desc">
+<title id="sandbox-pod-dark-title">Inside a sandbox pod</title>
+<desc id="sandbox-pod-dark-desc">A gVisor sandbox pod with two containers: the relay holds the pod's token and the CA bundle and long-polls the dispatcher over TLS, and the executor runs the tools in /workspace without a token, reached over the pod's loopback; /workspace is a throwaway emptyDir or a named workspace's PVC.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<!-- zones -->
+<rect x="344" y="56" width="536" height="160" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<rect x="356" y="60" width="120" height="12" rx="2" fill="#2d3142"/>
+<text x="416" y="69" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">SANDBOX POD · GVISOR</text>
+<!-- arrows (before boxes) -->
+<path d="M376,136 H272" fill="none" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<path d="M552,136 H672" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M760,168 V264" fill="none" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+<!-- arrow labels -->
+<rect x="278" y="116" width="92" height="12" rx="2" fill="#2d3142"/>
+<text x="324" y="125" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">POLL + RESULTS</text>
+<rect x="566" y="116" width="92" height="12" rx="2" fill="#2d3142"/>
+<text x="612" y="125" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">127.0.0.1:7070</text>
+<rect x="768" y="234" width="68" height="12" rx="2" fill="#2d3142"/>
+<text x="802" y="243" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">/WORKSPACE</text>
+<!-- nodes -->
+<rect x="112" y="104" width="160" height="64" rx="6" fill="#2d3142"/>
+<rect x="112" y="104" width="160" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="120" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.4)" stroke-width="0.8"/>
+<text x="132" y="119" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+<text x="192" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">dispatcher</text>
+<text x="192" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">https :8080</text>
+<rect x="376" y="104" width="176" height="64" rx="6" fill="#2d3142"/>
+<rect x="376" y="104" width="176" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="384" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.4)" stroke-width="0.8"/>
+<text x="396" y="119" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CTR</text>
+<text x="464" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">relay</text>
+<text x="464" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pod token · CA bundle</text>
+<rect x="672" y="104" width="176" height="64" rx="6" fill="#2d3142"/>
+<rect x="672" y="104" width="176" height="64" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<rect x="680" y="110" width="24" height="12" rx="2" fill="transparent" stroke="rgba(240,138,89,0.5)" stroke-width="0.8"/>
+<text x="692" y="119" fill="#f08a59" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CTR</text>
+<text x="760" y="140" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">executor</text>
+<text x="760" y="156" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">uid 1001 · no token</text>
+<rect x="672" y="264" width="176" height="64" rx="6" fill="#2d3142"/>
+<rect x="672" y="264" width="176" height="64" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<rect x="680" y="270" width="24" height="12" rx="2" fill="transparent" stroke="rgba(191,192,192,0.5)" stroke-width="0.8"/>
+<text x="692" y="279" fill="#bfc0c0" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VOL</text>
+<text x="760" y="300" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">workspace</text>
+<text x="760" y="316" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">emptyDir · or named PVC</text>
+<line x1="24" y1="336" x2="936" y2="336" stroke="rgba(245,245,245,0.1)" stroke-width="0.8"/>
+<text x="24" y="352" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="24" y="360" width="14" height="10" rx="2" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<text x="44" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Runs model-written commands</text>
+<rect x="208" y="360" width="14" height="10" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="228" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Holds credentials or serves</text>
+<rect x="392" y="360" width="14" height="10" rx="2" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<text x="412" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Volume</text>
+<line x1="468" y1="365" x2="496" y2="365" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<text x="504" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Only path out of the pod</text>
+<line x1="652" y1="365" x2="680" y2="365" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="688" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Pod loopback</text>
+<line x1="776" y1="365" x2="804" y2="365" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+<text x="812" y="368" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Volume mount</text>
+</svg>
+    </div>
+  </div>
+</body>
+</html>

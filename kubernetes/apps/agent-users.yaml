@@ -1,0 +1,20 @@
+# People who use the agent loop (ADR-0024): one ServiceAccount each, in this namespace. agent-cli
+# asks for a short-lived token for one of them (`kubectl create token <name> -n agent-users
+# --audience agent-loop`), so whoever may create tokens here (Kubernetes RBAC on
+# serviceaccounts/token) may act as that person. The accounts have no permissions of their own and
+# nothing runs in this namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-users
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# The default person, used by agent-cli unless --user names another. Add one per person.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: owner
+  namespace: agent-users
+automountServiceAccountToken: false

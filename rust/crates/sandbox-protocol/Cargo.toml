@@ -1,0 +1,24 @@
+[package]
+name = "sandbox-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22.1"
+flate2 = { version = "1.1.11", optional = true }
+globset = { version = "0.4.22", optional = true }
+libc = { version = "0.2.191", optional = true }
+tar = { version = "0.4.46", default-features = false, optional = true }
+walkdir = { version = "2.5.1", optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[features]
+# Packing and unpacking workspace archives (step 13): the sandbox executor and agent-cli.
+archive = ["dep:flate2", "dep:globset", "dep:libc", "dep:tar", "dep:walkdir"]
+
+[dev-dependencies]
+tempfile = "3.27.0"
