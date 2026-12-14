@@ -4,7 +4,9 @@ All notable changes to this project are recorded here, newest first. The format 
 
 ## [Unreleased]
 
-Roadmap step 15, **OpenAI-compatible model API** ([step 15](docs/steps/15-openai-compatible-model-api.md), [ADR-0039](docs/decisions/0039-openai-compatible-model-api.md)).
+## [0.10.0] - 2026-12-14
+
+Roadmap step 15, **OpenAI-compatible model API** ([step 15](docs/steps/15-openai-compatible-model-api.md), [ADR-0039](docs/decisions/0039-openai-compatible-model-api.md)). Release gate: `task down && task up` from scratch on macOS arm64 with the published images, **255 checks, 0 failures**; then `MODEL_API=openai` with the real model through Ollama's `/v1`: `agent:verify` **19 checks, 0 failures**; Linux x86_64 (`linux-proof.yml`): **258 checks, 204 passed, 0 failed, 54 skipped** without a model, then `task model:probe` with `qwen3:0.6b`; 94 Rust tests.
 
 ### Added
 - **`MODEL_API=ollama|openai`** for the agent loop: `openai` speaks `POST {MODEL_URL}/chat/completions` with tools, as vLLM, LM Studio, llama.cpp's server, Ollama's `/v1` and most hosted providers do. `ollama` (native `/api/chat`) stays the default.
@@ -661,7 +663,8 @@ The entries below record the work step by step.
 #### Repository
 - Created the private GitHub repository `mo-hamedaziz/claude-agent-sandboxes` (first named `cma-local`, renamed the same day).
 
-[Unreleased]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mo-hamedaziz/rust-agent-sandboxes/releases/tag/v0.8.0
 [0.7.0]: docs/releases/v0.7.0.md

@@ -26,7 +26,7 @@ Its sandbox trust model follows Claude Managed Agents' self-hosted sandboxes, wi
 - **Identity from Kubernetes**: no API keys. Every caller proves who they are with a short-lived service-account token, sessions belong to the person who started them, and every hop that carries a token is TLS from an in-cluster CA.
 - **A web UI** and an API at `https://agents.localhost:8443`, through a Gateway bound to this machine only.
 - **Declarative**: Flux reconciles the cluster from a local OCI registry, and every version is pinned. The images are published on ghcr.io for amd64 and arm64, so `task up` pulls them instead of building.
-- **253 automated checks**, each shown able to fail; a model-free run lists what it skips.
+- **255 automated checks** (on Linux too, proven on x86_64), each shown able to fail; a model-free run lists what it skips.
 
 ## How it works
 
@@ -66,7 +66,7 @@ Any MCP client can use the sandboxes, with or without the local model; each clie
 
 ## Status
 
-**[v0.9.0](CHANGELOG.md#090---2026-12-14)**: roadmap steps 0–14 are done and the runtime works end to end, with or without a model, on macOS (arm64, Colima) and Linux (x86_64, arm64); `task up` pulls the released images from ghcr.io. Sandboxes have no network unless a session picks an egress profile (`packages`, `git`), and a local folder can be copied into a workspace and back. Next (planned): an OpenAI-compatible model API. See the [roadmap](docs/roadmap.md), and the [changelog](CHANGELOG.md) for every change.
+**[v0.10.0](CHANGELOG.md#0100---2026-12-14)**: roadmap steps 0–15 are done and the runtime works end to end, with or without a model, on macOS (arm64, Colima) and Linux (x86_64, arm64); `task up` pulls the released images from ghcr.io, and the agent loop speaks Ollama's API or any OpenAI-compatible one. Sandboxes have no network unless a session picks an egress profile (`packages`, `git`), and a local folder can be copied into a workspace and back. No planned step remains; the [roadmap](docs/roadmap.md) lists later improvements, and the [changelog](CHANGELOG.md) every change.
 
 ## Documentation
 

@@ -41,4 +41,6 @@ Let the agent loop use any model server that speaks the OpenAI chat-completions 
   - the two mode checks fail when the expected API differs from the running one;
   - a wrong `MODEL_URL` (`…/api`) fails the demo;
   - with Secret `model-api-key` present, the startup line says `model_api_key="set"`, the key never appears in the log, and a turn still answers (Ollama ignores the key).
-- Release figures: [v0.10.0 release notes](../releases/v0.10.0.md).
+- **Release gate,** with the 0.10.0 images from ghcr.io:
+  - macOS `task down && task up` (`MODEL_API=ollama`): 255 checks, 0 failures; then `MODEL_API=openai`: `agent:verify` 19 checks, 0 failures;
+  - Linux x86_64 (`linux-proof.yml`): 258 checks, 204 passed, 0 failed, 54 skipped, and `model:probe` with `qwen3:0.6b`.
