@@ -167,6 +167,7 @@ The Ollama registry tag `qwen3.5:9b` can move. To check the local copy against t
 | `actions/checkout` | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` | `.github/workflows/` | Pinned by commit |
 | `actions/setup-node` | v7.2.0, `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`; Node.js 24 | `.github/workflows/linux-proof.yml` | The MCP Inspector runs through `npx` |
 | `actions/upload-artifact` | v7.0.2, `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `.github/workflows/linux-proof.yml` | Keeps the checks' log |
+| Workspace version (v0.9.0) | 0.9.0 | `rust/Cargo.toml` | All five images rebuilt and published |
 
 ## OpenAI-compatible model API (step 15)
 

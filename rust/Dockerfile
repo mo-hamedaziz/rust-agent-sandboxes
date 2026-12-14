@@ -5,7 +5,8 @@
 #   docker build --target agent-loop ...       (task image:agent-loop)
 #   docker build --target agent-cli ...        (task image:agent-cli, scheduled runs)
 #   docker build --target egress-proxy ...     (task image:egress-proxy)
-# Built in the Colima VM (arm64); base images pinned by digest (docs/versions.md, ADR-0013).
+# Built natively per architecture: arm64 and amd64 runners for the published images (publish-images.yml,
+# ADR-0038), or the local Docker (Colima) for development; base images pinned by digest (docs/versions.md).
 
 FROM rust:1.97.1-alpine@sha256:3c38f3f82c2f3d73da3b38e18d279393a04cb43ddded0e35088a8c3324d40900 AS build
 RUN apk add --no-cache musl-dev
