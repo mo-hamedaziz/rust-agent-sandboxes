@@ -1,32 +1,29 @@
 # Handover
 
 - **Date:** 2026-12-14
-- **Last commit:** the single commit of the new public history (ADR-0037); it carries this handover. `git log` shows only it.
-- **Latest release:** `v0.8.0` (step 13, workspace sync), republished on the new commit with a rebuilt `agent-cli`.
+- **Last commit:** see `git log -1`; it carries this handover (step 14, workspace version 0.9.0).
+- **Latest release:** `v0.8.0`. **`v0.9.0` (step 14) is in progress:** code, docs and checks are done; the release steps that remain are listed under Next steps.
 - **Read this first, then [`CLAUDE.md`](../CLAUDE.md)** for the standing rules.
 
 ## Current state
 
-- **The repository is public, with a fresh history** ([ADR-0037](decisions/0037-public-repository-fresh-history.md), 2026-12-14): one commit in a new `mo-hamedaziz/rust-agent-sandboxes`; the old repository is private as `mo-hamedaziz/rust-agent-sandboxes-archive` (all 53 commits, 11 tags and releases), and a full git bundle is on the owner's machine outside the repository. `task agent:cli` strips the home folder from the binary; `task release:binary` refuses one that names it.
-- **Roadmap steps 0 to 13 are done.** Step 13, Workspace sync ([`docs/steps/13-workspace-sync.md`](steps/13-workspace-sync.md), [ADR-0036](decisions/0036-workspace-sync.md)):
-  - `agent-cli workspaces push DIR NAME`, `pull NAME DIR` (`--exclude`), `agent-cli mcp --workspace NAME --sync DIR`;
-  - `PUT`/`GET /v1/workspaces/{name}/files` on the agent loop and the dispatcher; the dispatcher runs a short session on the workspace with one internal tool (`workspace_unpack`/`workspace_pack`, refused when called by name);
-  - shared archive rules in `sandbox-protocol` (feature `archive`): no links, no climbing paths, never through a link, caps 8 MiB compressed / 128 MiB / 10,000 entries, checked before writing;
-  - `task sync:verify` (21 checks) in `task up`.
-- Step 12 (v0.7.0): egress profiles `none`, `packages`, `git` ([ADR-0035](decisions/0035-egress-profiles.md)).
-- Step 11 (v0.6.0) built the egress proxy itself ([ADR-0034](decisions/0034-egress-proxy.md)).
-- **Checks:** full mode **253** (the release gate). Rust has **86 tests**.
-- **Runtime:** shut down after the gate (cluster deleted, Ollama stopped). Colima keeps running: the owner's other containers use it.
+- **Step 14, Linux support and published images** ([step log](steps/14-linux-and-published-images.md), [ADR-0038](decisions/0038-linux-and-published-images.md)):
+  - `HOST_ADDRESS` in `cluster-settings` (`scripts/host-address.sh`): Colima `192.168.5.2`, Linux the `kind` network's gateway; the loopback guard's port-53 exception is needed on both;
+  - portable tasks and checks; `task check` needs Colima on macOS only;
+  - images on ghcr.io for amd64 + arm64 from `publish-images.yml` (run by hand), pinned with `task images:pin-published SHA=<short>`; `kind-ghcr-cache` pull-through cache; `task up` builds nothing;
+  - `linux-proof.yml` (run by hand): `task up MODEL=none` on x86_64 then `model:probe` with `qwen3:0.6b`;
+  - Linux `agent-cli` (x86_64, aarch64, static) from the published image in `task release:binary`.
+- **Proven with the 0.8.0-version images** (commit `ac46528` built, pinned in the next commit): Linux x86_64 256 checks, 202 passed, 0 failed, 54 skipped, plus model:probe; macOS gate 253/253. The workspace version was then bumped to 0.9.0, so the images must be published, pinned and proven again before the release (Next steps).
+- **The repository is public, with a fresh history** ([ADR-0037](decisions/0037-public-repository-fresh-history.md)); the old one is private as `rust-agent-sandboxes-archive`; a full git bundle is on the owner's machine outside the repository.
+- **Checks:** full mode **253** on macOS; Linux model-free **256** (202 passed, 54 skipped). Rust has **86 tests**.
+- **Runtime:** the cluster is up after the gate, and Ollama is running (`brew services`). Colima keeps running: the owner's other containers use it.
 - **Owner decisions still standing:**
-  - no CI for now;
-  - the larger model and a Claude backend are later improvements;
-  - kagent and Agent Substrate are deferred (ADR-0030);
-  - the handover always goes into the step's commit;
-  - commit messages never mention Claude (no `Co-Authored-By: Claude` trailer);
+  - no CI on push; the two workflows are run by hand only (ADR-0038, owner's choice 2026-12-14);
+  - Linux with a model: the path is proven with a tiny model, the full agent checks with a model stay macOS-proven;
+  - the larger model and a Claude backend are later improvements; kagent and Agent Substrate are deferred (ADR-0030);
+  - the handover always goes into the step's commit; commit messages never mention Claude;
   - no file is copied or adapted from another project, and the demo the project started from is never named;
-  - the repository is public (2026-12-14), with one fresh commit; the archive repository stays private until the owner deletes it;
-  - commits use `mohamedaziz0801@gmail.com` (repo-local `git config user.email`); earlier commits show the university address.
-- **Watch item:** gates failed on slow ghcr.io and quay.io pulls; quay.io is cached ([ADR-0029](decisions/0029-quay-pull-through-cache.md)), ghcr.io is not. Step 11's first run hit a Cilium install timeout on a cold quay.io pull; rerunning `task up` resumes.
+  - commits use `mohamedaziz0801@gmail.com` (repo-local `git config user.email`).
 
 ## Open questions for the owner
 
@@ -34,7 +31,12 @@
 
 ## Next steps
 
-- **Step 14, Linux support and published images (v0.9.0)** is next, when the owner says go; the repository being public was its prerequisite, now met. Check published images for the home folder the way `release:binary` checks `agent-cli`.
+- **Finish v0.9.0:**
+  1. `gh workflow run publish-images.yml -f ref=$(git rev-parse HEAD)` for the version-bump commit; then `task images:pin-published SHA=<short>`, commit, push;
+  2. `gh workflow run linux-proof.yml -f ref=<full SHA of the pin commit>`;
+  3. `task down && task up` (the gate);
+  4. move `[Unreleased]` to `[0.9.0]` in the changelog, update the step log's numbers, `docs/releases/v0.9.0.md`, the releasing table, README status; commit, push;
+  5. `task agent:cli --force`, `task release:binary VERSION=v0.9.0` (macOS + two Linux binaries), tag, `gh release create`, then `gh workflow run publish-images.yml -f ref=v0.9.0 -f version=v0.9.0`.
 - Then step 15: OpenAI-compatible model API (v0.10.0).
 - Each step: its own ADR, step log, new checks shown able to fail (and SKIP lines for what needs a model), full `task down && task up` gate, release.
 - **Later improvements** ([docs/roadmap.md](roadmap.md)): a larger model; reach beyond the host; reliability; a Claude model backend, opt-in; kagent and Agent Substrate (ADR-0030); CI; read-only package mirrors; egress profiles per person; possibly a ghcr.io pull-through cache.

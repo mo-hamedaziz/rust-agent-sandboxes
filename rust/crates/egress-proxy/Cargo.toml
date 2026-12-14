@@ -8,10 +8,10 @@ publish.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive", "env"] }
-dispatcher = { version = "0.8.0", path = "../dispatcher" }
+dispatcher = { version = "0.9.0", path = "../dispatcher" }
 kube = { version = "5.2.0", default-features = false, features = ["client", "rustls-tls", "ring"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-sandbox-protocol = { version = "0.8.0", path = "../sandbox-protocol" }
+sandbox-protocol = { version = "0.9.0", path = "../sandbox-protocol" }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 tracing = "0.1.44"
