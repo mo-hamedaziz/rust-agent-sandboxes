@@ -220,14 +220,14 @@ Inside the sandbox, `git`, `python3` (use a venv: `python3 -m venv venv && venv/
 
 ## The demo recording
 
-In 87 seconds, recorded live on v0.3.0. In the terminal:
+In 101 seconds, recorded live on v0.10.0. In the terminal:
 - the warm pool of gVisor sandboxes;
-- `task agent:run`: `agent-cli` reaches the agent loop through the Gateway on `127.0.0.1:8443` (TLS) with a 1-hour Kubernetes token; qwen3.5:9b runs `uname`, `dmesg` and `curl` in a sandbox, sees the gVisor kernel and the network refused at DNS, and explains both;
+- `task agent:run`: `agent-cli` reaches the agent loop through the Gateway on `127.0.0.1:8443` (TLS) with a 1-hour Kubernetes token; qwen3.5:9b runs `uname`, `dmesg` and `curl` in a sandbox, sees the gVisor kernel and the network refused by the egress proxy (`CONNECT tunnel failed, response 403`: the session has no egress profile), and explains both;
 - that sandbox released and the pool refilled;
 - `task egress:control`: blocked, opened by a temporary policy, blocked again.
 
 Then in a browser, through `task ui`:
-- a session started from the form on the named workspace `demo`, its tool calls and answer arriving live;
+- a session started from the form on the named workspace `demo`, with the network profile `none`, its tool calls and answer arriving live;
 - the workspaces, scheduled runs and session pages.
 
 The [GIF](demo/demo.gif) and the [MP4 version](demo/demo.mp4) are in `docs/demo/`. Re-record it with `task demo:record` (cluster up; needs `vhs`, `ffmpeg` and the Playwright venv from `task ui:browser`). It records the terminal part from [`docs/demo/demo.tape`](demo/demo.tape) and the browser part from [`docs/demo/ui-demo.py`](demo/ui-demo.py), then joins them.

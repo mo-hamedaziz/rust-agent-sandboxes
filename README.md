@@ -12,7 +12,7 @@ Its sandbox trust model follows Claude Managed Agents' self-hosted sandboxes, wi
 
 ![Demo: the warm pool, the agent running uname, dmesg and curl in a gVisor sandbox, the pool refilled, the egress negative control, then the web UI: a session started on a named workspace running live, the workspaces, scheduled runs and session pages](docs/demo/demo.gif)
 
-<sub>87 seconds, recorded live: the agent runs `uname`, `dmesg` and `curl` in a sandbox, sees the gVisor kernel and the network refused, then the same in the web UI. [What it shows, and the MP4](docs/getting-started.md#the-demo-recording).</sub>
+<sub>101 seconds, recorded live on v0.10.0: the agent runs `uname`, `dmesg` and `curl` in a sandbox, sees the gVisor kernel and the network refused by the egress proxy, then the same in the web UI. [What it shows, and the MP4](docs/getting-started.md#the-demo-recording).</sub>
 
 ## Features
 

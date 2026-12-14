@@ -4,6 +4,9 @@ All notable changes to this project are recorded here, newest first. The format 
 
 ## [Unreleased]
 
+### Changed
+- **The demo recording** (`docs/demo/demo.gif`, `demo.mp4`) is re-recorded on v0.10.0 (101 s, was 87 s on v0.3.0): `curl` is now refused by the egress proxy rather than at DNS, and the web UI form shows the network profile.
+
 ## [0.10.0] - 2026-12-14
 
 Roadmap step 15, **OpenAI-compatible model API** ([step 15](docs/steps/15-openai-compatible-model-api.md), [ADR-0039](docs/decisions/0039-openai-compatible-model-api.md)). Release gate: `task down && task up` from scratch on macOS arm64 with the published images, **255 checks, 0 failures**; then `MODEL_API=openai` with the real model through Ollama's `/v1`: `agent:verify` **19 checks, 0 failures**; Linux x86_64 (`linux-proof.yml`): **258 checks, 204 passed, 0 failed, 54 skipped** without a model, then `task model:probe` with `qwen3:0.6b`; 94 Rust tests.

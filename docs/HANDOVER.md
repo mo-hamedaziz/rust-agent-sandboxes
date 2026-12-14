@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Last commit:** see `git log -1`; it carries this handover (step 15, v0.10.0).
 - **Latest release:** `v0.10.0` (step 15, OpenAI-compatible model API).
+- **Demo recording** re-recorded on v0.10.0 (101 s; `task demo:record`), after the release: the curl refusal now comes from the egress proxy, and the UI form shows the network profile. Frames checked for machine details: only the sandbox's `aarch64` appears.
 - **Read this first, then [`CLAUDE.md`](../CLAUDE.md)** for the standing rules.
 
 ## Current state
